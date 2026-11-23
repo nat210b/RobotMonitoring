@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { Button, DatePicker, Input, Modal, Toggle } from "../ui";
+import { ROOM_SECTIONS } from "../room/floorPlan";
 import type { RobotStatusLogEntry } from "@/app/lib/robotStatus";
-import { readPresentationLogs, readPresentationMix, readPresentationRuns, writePresentationLogs, writePresentationMix, writePresentationRuns } from "@/app/lib/presentationLogs";
+import { readPresentationLogs, readPresentationRuns, writePresentationLogs, writePresentationMix, writePresentationRuns } from "@/app/lib/presentationLogs";
 
 const MAX_COUNT = 2000;
 const MIN_DELAY_S = 10;
@@ -49,9 +50,14 @@ export function StatusLogForm({ robots, onClose }: StatusLogFormProps) {
   const [minPer, setMinPer] = useState("1");
   const [maxPer, setMaxPer] = useState(() => String(robots.length));
   const [passPercent, setPassPercent] = useState("98");
-  const [replace, setReplace] = useState(true);
-  // Saved the moment it changes: it applies to the whole /show log, not to one run
-  const [mix, setMix] = useState(readPresentationMix);
+  // Off by default: a new run is added to the mock logs already on /show
+  const [replace, setReplace] = useState(false);
+  // On by default: the modal always opens with mixing on, and saves it so /show matches. Saved the moment
+  // it changes too, since it applies to the whole /show log, not to one run.
+  const [mix, setMix] = useState(true);
+  useEffect(() => {
+    writePresentationMix(true);
+  }, []);
   const changeMix = (on: boolean) => {
     setMix(on);
     writePresentationMix(on);
@@ -59,6 +65,13 @@ export function StatusLogForm({ robots, onClose }: StatusLogFormProps) {
   // Ticks the user changed; untouched robots follow their power state.
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const chosenIds = robots.filter((r) => ticked[r.machineId] ?? r.on).map((r) => r.id);
+  // Robots grouped by room section (section order, floor-plan order inside); machines in no section go last.
+  const groups = useMemo(() => {
+    const out = ROOM_SECTIONS.map((s) => ({ id: s.id, label: s.label, color: s.color, robots: robots.filter((r) => s.machineIds.includes(r.machineId)) }));
+    const placed = new Set(ROOM_SECTIONS.flatMap((s) => s.machineIds));
+    out.push({ id: "other", label: "Other", color: "var(--muted)", robots: robots.filter((r) => !placed.has(r.machineId)) });
+    return out.filter((g) => g.robots.length);
+  }, [robots]);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const startMs = new Date(start).getTime();
@@ -139,8 +152,8 @@ export function StatusLogForm({ robots, onClose }: StatusLogFormProps) {
     <Modal
       open
       onClose={onClose}
-      width="w-[68rem]"
-      height="h-[80dvh]"
+      width="w-[84rem]"
+      height="max-h-[92dvh]"
       title="Generate presentation logs"
       description="Mock results for the /show page only. Nothing is saved to the database."
       footer={
@@ -167,44 +180,75 @@ export function StatusLogForm({ robots, onClose }: StatusLogFormProps) {
         </div>
       }
     >
-    <form id={formId} onSubmit={submit} noValidate className="flex flex-col gap-4">
-      {/* The four settings sit side by side on a wide modal, so it stays short */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    {/* Laid out to fit one screen with no scrolling: every setting in one row, the run options beside the
+        robot count, and the sections packed into columns. Narrow screens still stack and scroll inside the modal. */}
+    <form id={formId} onSubmit={submit} noValidate className="flex flex-col gap-3">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-[repeat(2,minmax(13rem,1.4fr))_repeat(4,minmax(0,1fr))]">
         <DatePicker autoFocus withTime step={1} label="Start time" value={start} onChange={(e) => setStart(e.target.value)} error={!startOk ? "Pick a start time" : undefined} />
-        <Input label="Delay (seconds)" type="number" min={MIN_DELAY_S} step={1} value={delay} onChange={(e) => setDelay(e.target.value)} error={!delayOk ? `At least ${MIN_DELAY_S} seconds` : undefined} />
         <DatePicker withTime step={1} label="End time" value={end} onChange={(e) => setEnd(e.target.value)} error={!endOk ? "Must be after the start time" : undefined} />
+        <Input label="Delay (s)" type="number" min={MIN_DELAY_S} step={1} value={delay} onChange={(e) => setDelay(e.target.value)} error={!delayOk ? `At least ${MIN_DELAY_S} s` : undefined} />
         <Input label="Pass rate (%)" type="number" min={0} max={100} value={passPercent} onChange={(e) => setPassPercent(e.target.value)} error={passPercent && !pctOk ? "0–100" : undefined} />
-      </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Input label="Min logs per step" type="number" min={1} step={1} value={minPer} onChange={(e) => setMinPer(e.target.value)} error={!perOk ? "1 or more, at most the max" : undefined} />
-        <Input label="Max logs per step" type="number" min={1} step={1} value={maxPer} onChange={(e) => setMaxPer(e.target.value)} hint={`${robots.length} robots in the room`} />
+        <Input label="Min logs / step" type="number" min={1} step={1} value={minPer} onChange={(e) => setMinPer(e.target.value)} error={!perOk ? "1 to max" : undefined} />
+        <Input label={`Max logs / step (of ${robots.length})`} type="number" min={1} step={1} value={maxPer} onChange={(e) => setMaxPer(e.target.value)} />
       </div>
       <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
         <legend className="sr-only">Robots</legend>
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <span className="text-sm font-medium">Robots <span className="font-normal text-muted">({chosenIds.length}/{robots.length} on)</span></span>
-          <span className="flex gap-2">
-            <Button type="button" size="sm" variant="secondary" onClick={() => setTicked(Object.fromEntries(robots.map((r) => [r.machineId, true])))}>All ON</Button>
-            <Button type="button" size="sm" variant="secondary" onClick={() => setTicked(Object.fromEntries(robots.map((r) => [r.machineId, false])))}>All OFF</Button>
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-auto text-sm font-medium">Robots <span className="font-normal text-muted">({chosenIds.length}/{robots.length} on)</span></span>
+          <Toggle size="sm" className="!w-auto" label="Mix with real logs" title="On: /show lists the live database logs together with the mock ones" checked={mix} onChange={changeMix} />
+          <Toggle size="sm" className="!w-auto" label="Replace current logs" title="Off: add to the mock logs already on /show" checked={replace} onChange={setReplace} />
+          {/* Every robot at once: ON when all are on; a partly-on room shows OFF and turns all on when flipped */}
+          <Toggle
+            size="sm"
+            className="!w-auto"
+            label="All robots"
+            title="Switch every robot in the room"
+            checked={chosenIds.length === robots.length}
+            onChange={(on) => setTicked(Object.fromEntries(robots.map((r) => [r.machineId, on])))}
+          />
         </div>
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
-          {robots.map((r) => (
-            <Toggle
-              key={r.machineId}
-              label={r.name || r.machineId}
-              size="sm"
-              title={r.showOnly ? `${r.machineId}: no robot record, for show only` : `Robot ${r.id} on ${r.machineId}${r.on ? "" : " (power off)"}`}
-              checked={ticked[r.machineId] ?? r.on}
-              onChange={(on) => setTicked((t) => ({ ...t, [r.machineId]: on }))}
-            />
-          ))}
+        {/* One card per room section (floor-plan order), packed into columns; each has ON / OFF for the whole section */}
+        <div className="gap-3 sm:columns-2 lg:columns-3 2xl:columns-4">
+          {groups.map((g) => {
+            const onCount = g.robots.filter((r) => ticked[r.machineId] ?? r.on).length;
+            const setAll = (on: boolean) => setTicked((t) => ({ ...t, ...Object.fromEntries(g.robots.map((r) => [r.machineId, on])) }));
+            return (
+              <section key={g.id} aria-label={g.label} className="mb-2 break-inside-avoid border border-line border-l-2 bg-surface-2/60 px-2 py-1.5" style={{ borderLeftColor: g.color }}>
+                {/* Section switch (the shared Toggle): ON when every robot in the section is on; flipping it
+                    switches the whole section. A partly-on section shows OFF and turns all on when flipped. */}
+                <div className="mb-1 flex items-center gap-1.5">
+                  <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: g.color }} />
+                  <h3 className="sr-only">{g.label}</h3>
+                  <Toggle
+                    size="sm"
+                    className="min-w-0 flex-1 border-transparent bg-transparent !px-1 !py-0"
+                    title={`${g.label}: switch every robot in this section`}
+                    label={
+                      <>
+                        {g.label} <span className="font-normal text-muted">{onCount}/{g.robots.length}</span>
+                      </>
+                    }
+                    checked={onCount === g.robots.length}
+                    onChange={setAll}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {g.robots.map((r) => (
+                    <Toggle
+                      key={r.machineId}
+                      label={r.name || r.machineId}
+                      size="sm"
+                      title={r.showOnly ? `${r.machineId}: no robot record, for show only` : `Robot ${r.id} on ${r.machineId}${r.on ? "" : " (power off)"}`}
+                      checked={ticked[r.machineId] ?? r.on}
+                      onChange={(on) => setTicked((t) => ({ ...t, [r.machineId]: on }))}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </div>
       </fieldset>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <Toggle label="Mix with real logs" hint="On: /show lists the live database logs together with the mock ones" checked={mix} onChange={changeMix} />
-        <Toggle label="Replace current logs" hint="Off: add to the mock logs already on /show" checked={replace} onChange={setReplace} />
-      </div>
     </form>
     </Modal>
     <Modal

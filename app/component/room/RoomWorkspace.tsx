@@ -52,6 +52,15 @@ export default function RoomWorkspace({ presentation = false }: { presentation?:
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [focusZoneId]);
+  // No native drag of page content (images such as the log cards' machine pictures, links). Nothing here is
+  // meant to be dragged, and a drag whose source re-renders or moves away mid-drag (log cards slide as new
+  // logs arrive) can leave the browser stuck in drag mode: the page keeps animating but ignores every click
+  // until a refresh. Dropping files from the desktop is a different event and still works.
+  useEffect(() => {
+    const block = (e: DragEvent) => e.preventDefault();
+    document.addEventListener("dragstart", block);
+    return () => document.removeEventListener("dragstart", block);
+  }, []);
   /** Bumped by Retry to load again. */
   const [attempt, setAttempt] = useState(0);
 

@@ -6,6 +6,7 @@
  *     .next/static/, public/             static files the server serves
  *     .env                               copied from the project's .env (MongoDB settings, PORT)
  *     start.mjs, package.json            `npm start` → loads .env, listens on every network interface
+ *     update.ps1                         updates the server's app folder from this one (backup + rollback)
  *
  * Copy the deploy folder to the host machine (it needs Node.js, no `npm install`) and run `npm start` inside it.
  * Usage: npm run deploy
@@ -45,6 +46,7 @@ writeFileSync(
   JSON.stringify({ name: `${pkg.name}-deploy`, version: pkg.version, private: true, scripts: { start: "node start.mjs" } }, null, 2) + "\n",
 );
 copy(join(root, "scripts", "deploy-start.mjs"), join(out, "start.mjs"));
+copy(join(root, "scripts", "update-server.ps1"), join(out, "update.ps1"));
 
 console.log(`\n✔ Deploy folder ready: ${out}`);
 if (!hasEnv) console.log("  ! No .env found: create deploy/.env from deploy/.env.example before starting.");
