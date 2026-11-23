@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
+serverExternalPackages: ['mongodb'],
   turbopack: {
     rules: {
       "*.css": {
