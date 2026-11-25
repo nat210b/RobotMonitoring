@@ -3,9 +3,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Robot } from "@/app/lib/robots";
 import type { RobotStatusLogEntry } from "@/app/lib/robotStatus";
+import MachineViewer from "../machine/MachineViewer";
 import { ROOM_LAYOUT, ROOM_SECTIONS, type MachineType } from "../room/floorPlan";
-import { renderMachineThumbnails } from "../room/thumbnail";
+import { MACHINE_FACTORIES } from "../room/model";
+import { renderMachineThumbnails, THUMBNAIL_CAMERA, THUMBNAIL_VIEW_DISTANCE } from "../room/thumbnail";
 import { cn } from "../ui";
+
+/** How long a hover must hold before the picture switches to a live, animated 3D view (debounced so
+ *  sweeping the mouse across many cards doesn't spin up/tear down WebGL contexts repeatedly). */
+const HOVER_LIVE_DELAY_MS = 200;
 
 /** Pictures of every machine type, rendered once per page load and kept (see useThumbnails). */
 let thumbnailCache: Map<MachineType, string> | null = null;
@@ -63,6 +69,8 @@ const STEP_MS = 650;
 const PAGE_SIZE = 40;
 /** More new entries than this at once count as a bulk arrival and are shown without animation. */
 const BULK = 3;
+/** Height of the fade at the bottom of a list that doesn't fit (about half a card). */
+const PEEK_FADE_PX = 64;
 const COMPACT_W = "w-[16.5rem]";
 const EXPANDED_W = "w-[34rem]";
 
@@ -76,6 +84,7 @@ const EXPANDED_W = "w-[34rem]";
 export function RobotStatusLog({
   logs,
   robots,
+  machineNumbers,
   selectedId,
   onSelect,
   onEdit,
@@ -84,12 +93,50 @@ export function RobotStatusLog({
   logs: RobotStatusLogEntry[];
   /** Robot records keyed by machine id. */
   robots: Map<string, Robot>;
+  /** Each machine's No. in its section (1 = first), keyed by machine id. */
+  machineNumbers?: ReadonlyMap<string, number>;
   selectedId: string | null;
   onSelect: (machineId: string) => void;
   onEdit?: (log: RobotStatusLogEntry) => void;
   className?: string;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
+
+  // A card's picture plays its live 3D animation while open or steadily hovered; every other card keeps
+  // the cheap static thumbnail. This keeps at most one or two live WebGL viewers mounted at once.
+  const [liveId, setLiveId] = useState<string | null>(null);
+  // The live view whose first frame is drawn; until then the static picture stays visible underneath (no blank flash).
+  const [readyId, setReadyId] = useState<string | null>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearHoverTimer = () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = null;
+  };
+  const handleHoverStart = (id: string) => {
+    clearHoverTimer();
+    hoverTimer.current = setTimeout(() => setLiveId(id), HOVER_LIVE_DELAY_MS);
+  };
+  const handleHoverEnd = (id: string) => {
+    clearHoverTimer();
+    setLiveId((current) => (current === id && id !== openId ? null : current));
+  };
+  useEffect(() => clearHoverTimer, []);
+
+  // Clicking anywhere outside the open card closes it. Capture phase, so the 3D room's controls can't swallow
+  // the event; and the card's focus is dropped too, since a focused card stays widened (group-focus-within)
+  // and a click on the room canvas doesn't move focus.
+  useEffect(() => {
+    if (!openId) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const card = itemRefs.current.get(openId);
+      if (card && e.target instanceof Node && card.contains(e.target)) return;
+      setOpenId(null);
+      setLiveId((current) => (current === openId ? null : current));
+      if (card && document.activeElement instanceof HTMLElement && card.contains(document.activeElement)) document.activeElement.blur();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [openId]);
 
   const allRows = useMemo(() => {
     const byRobotId = new Map<string, Robot>();
@@ -204,6 +251,28 @@ export function RobotStatusLog({
     prevPos.current = next;
   }, [shown]);
 
+  // The list fills the full height; while more entries are below, its bottom edge fades out so the card cut there
+  // reads as "more below". The fade goes once the list is scrolled to its end, so the last entry shows whole.
+  // Set on the element directly, so scrolling doesn't re-render the list.
+  useLayoutEffect(() => {
+    const list = scrollRef.current;
+    if (!list) return;
+    const fade = () => {
+      const more = list.scrollTop + list.clientHeight < list.scrollHeight - 1;
+      const mask = more ? `linear-gradient(to bottom, black calc(100% - ${PEEK_FADE_PX}px), transparent)` : "";
+      list.style.maskImage = mask;
+      list.style.webkitMaskImage = mask;
+    };
+    fade();
+    const observer = new ResizeObserver(fade);
+    observer.observe(list);
+    list.addEventListener("scroll", fade, { passive: true });
+    return () => {
+      observer.disconnect();
+      list.removeEventListener("scroll", fade);
+    };
+  }, [shown]);
+
   return (
     <aside className={cn("pointer-events-none flex min-h-0 flex-col items-end text-foreground", className)}>
       {rows.length === 0 ? (
@@ -216,6 +285,7 @@ export function RobotStatusLog({
               <ol>
                 {items.map(({ log, robot, machine }) => {
                   const open = openId === log.id;
+                  const live = liveId === log.id;
                   const selected = selectedId === machine.id;
                   const tone = STATUS_TONE[log.status] ?? FALLBACK_TONE;
                   return (
@@ -240,10 +310,15 @@ export function RobotStatusLog({
                         aria-expanded={open}
                         data-selected={selected || undefined}
                         aria-label={`Robot ${robot.robotID}: ${log.status}, ${new Date(log.datetime).toLocaleString()}`}
-                          onClick={() => {
-                          setOpenId(open ? null : log.id);
+                          onClick={(event) => {
+                          const next = open ? null : log.id;
+                          if (open) event.currentTarget.blur(); // a focused card stays widened (group-focus-within)
+                          setOpenId(next);
+                          setLiveId(next);
                           onSelect(machine.id);
                         }}
+                        onMouseEnter={() => handleHoverStart(log.id)}
+                        onMouseLeave={() => handleHoverEnd(log.id)}
                         className={cn(
                           log.status === "FAIL" && "hud-danger",
                           log.status === "PASS" && "hud-success",
@@ -258,9 +333,33 @@ export function RobotStatusLog({
                           {/* Left column: robot ID tab over the machine picture */}
                           <span className={cn("flex w-28 shrink-0 flex-col gap-1.5 border-r p-2", tone.edge)}>
                             <span className={cn("block truncate border px-1.5 py-0.5 text-center text-sm font-semibold", tone.tab)}>{robot.robotID}</span>
-                            <span className={cn("grid h-[4.5rem] place-items-center overflow-hidden border bg-surface-3/60", tone.edge)}>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              {pics.get(machine.type) && <img src={pics.get(machine.type)} alt="" className="size-full object-contain" />}
+                            <span className={cn("relative grid h-[4.5rem] place-items-center overflow-hidden border bg-surface-3/60", tone.edge)}>
+                              {/* absolute: the slot is an auto-sized grid, so in-flow media would stretch it and get cropped. */}
+                              {pics.get(machine.type) && (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={pics.get(machine.type)}
+                                  alt=""
+                                  className={cn("absolute inset-0 size-full object-cover", live && readyId === log.id && "invisible")}
+                                />
+                              )}
+                              {live && (
+                                // pointer-events-none: a small preview — clicks must reach the card's button, not OrbitControls.
+                                <div className="pointer-events-none absolute inset-0">
+                                  <MachineViewer
+                                    // Stable module-level factory: a new function each render would make
+                                    // MachineViewer rebuild its scene and restart the animation every render.
+                                    create={MACHINE_FACTORIES[machine.type]}
+                                    animate
+                                    height="fill"
+                                    view="iso"
+                                    cameraDirection={THUMBNAIL_CAMERA}
+                                    viewDistance={THUMBNAIL_VIEW_DISTANCE}
+                                    onReady={() => setReadyId(log.id)}
+                                    className="size-full"
+                                  />
+                                </div>
+                              )}
                             </span>
                           </span>
 
@@ -272,9 +371,11 @@ export function RobotStatusLog({
                             </span>
                             <Field label="Robot ID" value={robot.robotID} />
                             <Field label="Time" value={formatClock(log.datetime)} />
+                            {/* A log entry only exists because the robot reported in, so it was ON at that
+                                moment — shown as ON regardless of the robot's current (possibly since-stale) power. */}
                             <span className="block truncate">
                               <span className="text-muted">Power: </span>
-                              <span className={cn("font-semibold", robot.robotPower === true ? "text-brand" : "text-danger")}>{robot.robotPower === true ? "ON" : "OFF"}</span>
+                              <span className="font-semibold text-brand">ON</span>
                             </span>
                           </span>
 
@@ -286,7 +387,8 @@ export function RobotStatusLog({
                             </span>
                             <Field label="Name" value={robot.robotName || "—"} />
                             <Field label="Machine" value={machine.id} />
-                            <Field label="Date" value={formatDay(log.datetime)} className="col-span-2" />
+                            <Field label="No." value={String(machineNumbers?.get(machine.id) ?? "—")} />
+                            <Field label="Date" value={formatDay(log.datetime)} />
                             <span className={cn("col-span-2 block truncate", log.failDetail ? "text-danger" : "text-muted")} title={log.failDetail || undefined}>
                               <span className="text-muted">Fail detail: </span>
                               {log.failDetail || "—"}

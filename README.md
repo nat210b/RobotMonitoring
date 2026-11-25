@@ -79,8 +79,8 @@ On the **build machine** (your development PC): Node.js and npm, plus this repos
 
 ### 2. Prepare MongoDB
 
-The app creates its collections (`robots`, `robotStatus`, the `machineVideos` GridFS bucket) and indexes
-on first use, so you only need a database user.
+The app creates its collections (`robots`, `robotStatus`, `sectionOrders`, the `machineVideos` GridFS bucket)
+and indexes on first use, so you only need a database user.
 
 1. Open `mongosh` on the database server and create a user that can read and write the app database:
 
@@ -319,6 +319,25 @@ One document per inspection result (a log, newest last). Shared type: `app/lib/r
 API: `POST /api/v1/robot-status` with `{ robot_id, status, failDetail?, datetime? }` (datetime defaults to
 now). It answers 422 when `robot_id` matches no robot in `robots`.
 
+### `sectionOrders` collection — machine order in each section
+
+One document per room section whose order has been edited (the machine No. 1, 2, ... shown in the section
+side bar and edited there or in the machine's edit form). Sections without a document use the floor-plan order (`ROOM_SECTIONS` in
+`app/component/room/floorPlan.ts`). Shared type: `SectionOrder` in `app/lib/sectionOrder.ts`.
+
+```jsonc
+{
+  "_id": { "$oid": "6b0a1c2d3e4f5a6b7c8d9e0f" },
+  "sectionId": "upg",                          // ROOM_SECTIONS id; unique index
+  "machineIds": ["UPG-03", "UPG-01", "UPG-02"], // every machine of the section exactly once, No. 1 first (shortened here)
+  "updatedAt": { "$date": "2026-11-25T08:00:00.000Z" }
+}
+```
+
+On read, ids no longer in the section are dropped and machines added to the floor plan later are appended,
+so the list always matches the room. API: `GET /api/v1/section-orders`, `PUT /api/v1/section-orders/:sectionId`
+with `{ machineIds }` (400 unless it lists each machine of the section exactly once).
+
 ### Machine videos (GridFS bucket `machineVideos`)
 
 One video per machine **type**, shared by every machine of that type, stored in
@@ -344,3 +363,10 @@ FACTORY 9
 
 performance 
 output hrs bar
+
+ตอนที่คลิกรายการเครื่องใน section ให้ซูมกล้องไปที่เครื่องนั้น แต่ไม่ต้องเข้าหน้าฟอร์มการแก้ไข้ข้อมูล
+เพิ่มกรอบของเครื่อง machine ที่ถูกเลือกใน canvas
+ให้หน้า log รูปเครื่องขยับได้ด้วย
+เพิ่ม yeild ของ section ของแต่ละเครื่อง
+เพิ่ม 360 ในแต่ละส่วน
+เพิ่มหมายเลขของแต่ละเครื่องใน section

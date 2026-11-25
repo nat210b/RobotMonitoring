@@ -35,6 +35,7 @@ export { Selector } from "./Selector";
 export type { RangeOption } from "./Selector";
 export { OptionCard } from "./OptionCard";
 export type { OptionCardProps } from "./OptionCard";
+export { MiddleTruncate } from "./MiddleTruncate";
 export { cn } from "./cn";
 export { useDismiss } from "./useDismiss";
 export { usePresence } from "./usePresence";

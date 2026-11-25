@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { cn } from "./cn";
 
 export interface ModalProps {
@@ -33,12 +33,26 @@ export function Modal({ open, onClose, title, description, children, footer, wid
     if (open && !dialog.open) dialog.showModal();
     else if (!open && dialog.open) dialog.close();
   }, [open]);
+  // With cacheComponents, Next.js hides the page you navigate away from (React <Activity>, display: none)
+  // instead of unmounting it. A dialog left open by showModal() stays modal there and makes the new page
+  // inert: nothing can be clicked or tapped. Close it when hidden or unmounted (layout effect: before the
+  // page is hidden); the close event calls onClose, so the owner's state agrees. That event arrives a task
+  // later, so a dialog opened again meanwhile (React StrictMode runs effects, their cleanups, then the
+  // effects again in dev) ignores it: see onClose below.
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
 
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
+      onClose={() => {
+        if (!ref.current?.open) onClose();
+      }}
       className={cn(
         // Always a 1rem margin plus the device safe area (notches, rounded corners, home bar) on every side
         "hud m-auto max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-w-[calc(100%-2rem-env(safe-area-inset-left)-env(safe-area-inset-right))] flex-col border border-brand/50 bg-surface p-0 text-foreground shadow-lg",

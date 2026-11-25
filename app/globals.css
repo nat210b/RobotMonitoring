@@ -107,6 +107,11 @@ body {
   background-size: 44px 44px;
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  /* Touch screens (presentation kiosk): taps fire at once, a double tap or pinch never zooms the whole page
+     away from the dashboard, and an edge swipe doesn't navigate back. Panels still scroll; the 3D canvas
+     sets its own touch-action: none for orbit / pinch. */
+  touch-action: manipulation;
+  overscroll-behavior: none;
 }
 
 :focus-visible {

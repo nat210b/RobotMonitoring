@@ -1,10 +1,16 @@
 import { validateRobotStatusInput } from "@/app/lib/robotStatus";
 import { insertRobotStatus, listRobotStatusLog, UnknownRobotError } from "@/app/lib/robotStatus.server";
 
-/** GET /api/v1/robot-status — latest inspection results, newest first. */
-export async function GET() {
+/**
+ * GET /api/v1/robot-status — latest inspection results, newest first.
+ * Optional ?since=<ISO date>: only results at or after that time (the dashboard sends local midnight).
+ */
+export async function GET(req: Request) {
+  const sinceParam = new URL(req.url).searchParams.get("since");
+  const since = sinceParam ? new Date(sinceParam) : undefined;
+  if (since && Number.isNaN(since.getTime())) return Response.json({ error: "since must be an ISO date string." }, { status: 400 });
   try {
-    return Response.json({ logs: await listRobotStatusLog() });
+    return Response.json({ logs: await listRobotStatusLog(undefined, since) });
   } catch (err) {
     console.error("GET /api/v1/robot-status failed", err);
     return Response.json({ error: "Could not load the status log." }, { status: 500 });

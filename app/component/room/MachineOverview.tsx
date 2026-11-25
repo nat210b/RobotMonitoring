@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import type { Robot } from "@/app/lib/robots";
-import { Badge, BarChart, DataTable, DonutChart, StatCard, cn, type Column } from "../ui";
+import { Badge, BarChart, DataTable, DonutChart, MiddleTruncate, StatCard, cn, type Column } from "../ui";
 import { ROOM_LAYOUT, ROOM_SECTIONS } from "./floorPlan";
 
 type MachinePower = "ON" | "OFF";
@@ -11,15 +11,12 @@ type Row = { id: string; /** Robot name, or the machine id when it has none. */ 
 const SECTION_OF = new Map(ROOM_SECTIONS.flatMap((s) => s.machineIds.map((id) => [id, s.label] as const)));
 
 const COLUMNS: Column<Row>[] = [
-  { key: "id", header: "Machine", cell: (r) => <span className="font-medium">{r.name}</span>, sortValue: (r) => r.name, className: "!px-3 !py-1.5 !text-xs" },
+  // Long names and section names are cut in the middle, so endings like unit numbers or "Ass'y" stay visible.
+  { key: "id", header: "Machine", cell: (r) => <MiddleTruncate text={r.name} className="max-w-36 font-medium" />, sortValue: (r) => r.name, className: "!px-3 !py-1.5 !text-xs" },
   {
     key: "section",
     header: "Section",
-    cell: (r) => (
-      <span className="block max-w-52 truncate text-muted" title={r.section}>
-        {r.section}
-      </span>
-    ),
+    cell: (r) => <MiddleTruncate text={r.section} className="max-w-36 text-muted" />,
     sortValue: (r) => r.section,
     className: "!px-3 !py-1.5 !text-xs",
   },
@@ -53,6 +50,8 @@ export function MachineOverview({ onSelect, power, robots, passCount, failCount,
     return { rows, on: rows.filter((r) => r.power === "ON").length, sections };
   }, [power, robots]);
   const off = rows.length - on;
+  // Pass rate per hour in percent: pass / (pass + fail) × 100; null (no point; the line joins the hours either side) for an hour with no logs
+  const passRate = useMemo(() => hourly?.pass.map((p, i) => (p + hourly.fail[i] ? (p / (p + hourly.fail[i])) * 100 : null)) ?? [], [hourly]);
 
   return (
     <aside className={cn("hud flex min-h-0 flex-col gap-2.5 overflow-y-auto rounded-card border border-line bg-surface p-4 text-foreground", className)}>
@@ -93,7 +92,8 @@ export function MachineOverview({ onSelect, power, robots, passCount, failCount,
 
       {hourly && (
         <div>
-          <h3 className="hud-title mb-1 text-[11px] font-semibold text-muted">Output / hr</h3>
+          <h3 className="hud-title mb-1 text-[11px] font-semibold text-muted">Output / hrs</h3>
+          {/* Stacked PASS / FAIL bars per hour, with the pass rate (pass / all logs that hour × 100) as a line on the right-hand % scale */}
           <BarChart
             vertical
             height={96}
@@ -102,6 +102,7 @@ export function MachineOverview({ onSelect, power, robots, passCount, failCount,
               { label: "Pass", data: hourly.pass, color: "var(--success)" },
               { label: "Fail", data: hourly.fail, color: "var(--danger)" },
             ]}
+            line={{ label: "Pass rate", data: passRate, color: "var(--brand)" }}
           />
         </div>
       )}

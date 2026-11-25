@@ -45,7 +45,14 @@ export function CpaiSplash() {
       if (!splash || started) return;
       started = true;
       // The light theme gets the navy / blue monogram; the splash also flies this same image to the header.
-      splash.init({ ...SPLASH_OPTIONS, ...(isLightTheme() && { monogramUrl: `${SPLASH_OPTIONS.assetBase}/cp-monogram-light.svg` }) });
+      // The header mark holds one <img> per theme and the kit flies to the first <img> it finds, which is the
+      // hidden one in the dark theme (zero size, so no flight). Point it at the image the current theme shows.
+      const light = isLightTheme();
+      splash.init({
+        ...SPLASH_OPTIONS,
+        target: `${SPLASH_OPTIONS.target} ${light ? ".theme-light-only" : ".theme-dark-only"}`,
+        ...(light && { monogramUrl: `${SPLASH_OPTIONS.assetBase}/cp-monogram-light.svg` }),
+      });
       const ready = () => api()?.ready();
       if ((window as unknown as { __appReady?: boolean }).__appReady) ready();
       else window.addEventListener(READY_EVENT, ready, { once: true });

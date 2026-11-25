@@ -12,12 +12,14 @@ export interface MachineVideoPanelProps {
   video?: MachineVideo;
   /** Called after an upload or removal: the new video, or null when removed. */
   onChange: (video: MachineVideo | null) => void;
+  /** Presentation: just play the video, no upload / replace / remove. */
+  readOnly?: boolean;
 }
 
 const endpoint = (type: string) => `/api/v1/machine-videos/${encodeURIComponent(type)}`;
 
 /** Plays the video shared by every machine of this type, with upload / replace / remove. */
-export function MachineVideoPanel({ type, video, onChange }: MachineVideoPanelProps) {
+export function MachineVideoPanel({ type, video, onChange, readOnly }: MachineVideoPanelProps) {
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null); // 0–100 while uploading
   const [error, setError] = useState<string | null>(null);
@@ -67,33 +69,37 @@ export function MachineVideoPanel({ type, video, onChange }: MachineVideoPanelPr
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-sm font-medium">Machine video</h3>
+      <h3 className="text-sm font-medium">Section video</h3>
       {video ? (
         <RobotVideo key={video.updatedAt} url={machineVideoSrc(video)} title={`${type} working`} />
       ) : (
-        <p className="border border-dashed border-border p-4 text-sm text-muted">No video uploaded for this machine type yet.</p>
+        <p className="border border-dashed border-border p-4 text-sm text-muted">No video uploaded for this section yet.</p>
       )}
-      <input
-        ref={input}
-        type="file"
-        accept={VIDEO_ACCEPT}
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = ""; // allow choosing the same file again
-          if (file) upload(file);
-        }}
-      />
-      <div className="flex gap-2">
-        <Button variant="secondary" size="sm" onClick={() => input.current?.click()} disabled={busy}>
-          {busy ? (video ? `Uploading ${progress}%` : `Working… ${progress}%`) : video ? "Replace video" : "Upload video"}
-        </Button>
-        {video && (
-          <Button variant="ghost" size="sm" onClick={remove} disabled={busy}>
-            Remove
-          </Button>
-        )}
-      </div>
+      {!readOnly && (
+        <>
+          <input
+            ref={input}
+            type="file"
+            accept={VIDEO_ACCEPT}
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = ""; // allow choosing the same file again
+              if (file) upload(file);
+            }}
+          />
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" onClick={() => input.current?.click()} disabled={busy}>
+              {busy ? (video ? `Uploading ${progress}%` : `Working… ${progress}%`) : video ? "Replace video" : "Upload video"}
+            </Button>
+            {video && (
+              <Button variant="ghost" size="sm" onClick={remove} disabled={busy}>
+                Remove
+              </Button>
+            )}
+          </div>
+        </>
+      )}
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}

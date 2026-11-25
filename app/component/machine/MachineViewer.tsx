@@ -3,6 +3,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import type { LampColor, MachineParts } from "./parts";
 
 type MachineViewerProps = {
@@ -12,6 +15,11 @@ type MachineViewerProps = {
   animate?: boolean;
   /** Slowly orbit the camera until the user drags. */
   autoRotate?: boolean;
+  /**
+   * Screen saver: after this many ms with no input anywhere on the page (pointer, wheel, keys), the camera
+   * slowly orbits until the next input. Unset or 0 = off.
+   */
+  idleRotateMs?: number;
   /** Height of the 3D view in px, or "fill" to take the parent's full width and height. */
   height?: number | "fill";
   /** Closest camera distance as a fraction of the model's radius (small = can zoom right in). */
@@ -55,14 +63,22 @@ type MachineViewerProps = {
   lamps?: Record<string, LampColor | undefined>;
   /** Zone id the camera is zoomed in on (null = whole model). The camera keeps the current `view`. */
   focusZoneId?: string | null;
+  /** Machine id the camera is zoomed in on; takes precedence over `focusZoneId` (null = back to the zone / whole model). */
+  focusMachineId?: string | null;
   /**
    * Called with a zone's id when the user clicks its floor highlight or its badge, or with null when they
    * click empty floor outside every zone. Set `focusZoneId` from it to zoom in.
    */
   onZoneSelect?: (id: string | null) => void;
+  /** Called once the first frame has been drawn (e.g. to swap out a placeholder picture without a blank flash). */
+  onReady?: () => void;
   className?: string;
 };
 
+/** Outline of the selected machine's floor fill: black, which stands out on the room's light floor in either theme. */
+const SELECTED_FRAME_COLOR = 0x000000;
+/** Its line width in CSS px, the same at any zoom. */
+const SELECTED_FRAME_WIDTH = 3;
 /** Floor highlight colour of a zone that has a problem. */
 const ZONE_ALERT_COLOR = "#ffc21a";
 /** Floor tint opacity of a zone, and the darker value while the pointer is over it. */
@@ -98,6 +114,8 @@ function applyLamps(scene: THREE.Object3D, lamps: Record<string, LampColor | und
 const DEFAULT_CAMERA_DIRECTION = [1, 1.414, 1.5] as const;
 const NO_SHIFT = [0, 0] as const;
 const CLICK_TOLERANCE = 5;
+/** Same for a finger or pen: a tap on a touch screen drifts much more than a mouse click. */
+const TAP_TOLERANCE = 20;
 /** The room floor (0xeceef1) in a darker shade, for the hovered / selected machine. */
 const SELECTION_COLOR = 0xb4b9c1;
 
@@ -105,6 +123,7 @@ export default function MachineViewer({
   create,
   animate = false,
   autoRotate = false,
+  idleRotateMs = 0,
   height = 420,
   minZoom = 1.2,
   viewDistance = 3.1,
@@ -122,10 +141,16 @@ export default function MachineViewer({
   lockRotation = true,
   lamps,
   focusZoneId = null,
+  focusMachineId = null,
   onZoneSelect,
+  onReady,
   className,
 }: MachineViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const onReadyRef = useRef(onReady);
+  useEffect(() => {
+    onReadyRef.current = onReady;
+  }, [onReady]);
   // Kept in refs so changing them doesn't rebuild the whole scene.
   const onSelectRef = useRef(onSelect);
   const selectedIdRef = useRef(selectedId);
@@ -151,6 +176,11 @@ export default function MachineViewer({
     recolorZonesRef.current?.(zoneAlerts);
   }, [zoneAlerts]);
 
+  const idleRotateRef = useRef(idleRotateMs);
+  useEffect(() => {
+    idleRotateRef.current = idleRotateMs;
+  }, [idleRotateMs]);
+
   const viewRef = useRef(view);
   const applyViewRef = useRef<((v: "iso" | "top" | "free", instant?: boolean, reframe?: boolean) => void) | null>(null);
   useEffect(() => {
@@ -173,6 +203,11 @@ export default function MachineViewer({
     applyViewRef.current?.(viewRef.current, false, true);
     paintZonesRef.current?.();
   }, [focusZoneId]);
+  const focusMachineRef = useRef(focusMachineId);
+  useEffect(() => {
+    focusMachineRef.current = focusMachineId;
+    applyViewRef.current?.(viewRef.current, false, true);
+  }, [focusMachineId]);
 
   const showZonesRef = useRef(showZones);
   const zoneGroupRef = useRef<THREE.Group | null>(null);
@@ -221,6 +256,13 @@ export default function MachineViewer({
     const stopAutoRotate = () => (controls.autoRotate = false);
     controls.addEventListener("start", stopAutoRotate);
 
+    // Screen saver (idleRotateMs): any input on the page resets the idle clock and stops the idle orbit.
+    let lastInput = performance.now();
+    let idleSpinning = false;
+    const onInput = () => (lastInput = performance.now());
+    const inputEvents = ["pointerdown", "pointermove", "wheel", "keydown"] as const;
+    inputEvents.forEach((type) => window.addEventListener(type, onInput, { passive: true }));
+
     // Camera presets: fly to the iso / top-down pose, lock rotation there; "free" gives rotation back.
     const isoDir = new THREE.Vector3(...cameraDirection).normalize();
     const topDir = new THREE.Vector3(0, 1, 0.0001).normalize();
@@ -234,12 +276,15 @@ export default function MachineViewer({
     const zoneBoxes = new Map<string, THREE.Box3>();
     /** Where the camera looks and how far away it sits to show the focused zone (or the whole model). */
     const frameFor = (zoneId: string | null) => {
-      const box = zoneId ? zoneBoxes.get(zoneId) : undefined;
+      // A focused machine wins over the zone; the machine is given a little more margin than a zone.
+      const focusMachine = focusMachineRef.current ? machines.get(focusMachineRef.current) : undefined;
+      const box = focusMachine ? new THREE.Box3().setFromObject(focusMachine) : zoneId ? zoneBoxes.get(zoneId) : undefined;
       if (!box) return { target: center, dist: radius * viewDistance };
       const r = box.getSize(new THREE.Vector3()).length() / 2;
       const vHalf = THREE.MathUtils.degToRad(camera.fov / 2);
       const hHalf = Math.atan(Math.tan(vHalf) * camera.aspect);
-      return { target: box.getCenter(new THREE.Vector3()), dist: Math.max((r / Math.sin(Math.min(vHalf, hHalf))) * 1.05, controls.minDistance) };
+      const margin = focusMachine ? 1.3 : 1.05;
+      return { target: box.getCenter(new THREE.Vector3()), dist: Math.max((r / Math.sin(Math.min(vHalf, hHalf))) * margin, controls.minDistance) };
     };
     const applyView = (v: "iso" | "top" | "free", instant = false, reframe = true) => {
       controls.enableRotate = v === "free" || !lockRotation;
@@ -375,7 +420,27 @@ export default function MachineViewer({
     recolorZonesRef.current(alertsRef.current);
 
     const selectFill = makeFill();
-    const highlight = (id: string | null) => void placeFill(selectFill, id);
+    // Frame round the selected machine: the outline of its floor fill (a unit square, scaled like the fill),
+    // drawn on the floor just above it. Fat lines keep the same pixel width at any zoom (plain WebGL lines are 1 px).
+    const frameGeo = new LineSegmentsGeometry().setPositions([
+      -0.5, -0.5, 0, 0.5, -0.5, 0,
+      0.5, -0.5, 0, 0.5, 0.5, 0,
+      0.5, 0.5, 0, -0.5, 0.5, 0,
+      -0.5, 0.5, 0, -0.5, -0.5, 0,
+    ]);
+    // transparent: drawn in the same pass as the see-through fill and after it (renderOrder), so the fill
+    // can't tint the line.
+    const frameMat = new LineMaterial({ color: SELECTED_FRAME_COLOR, linewidth: SELECTED_FRAME_WIDTH, transparent: true });
+    const selectFrame = new LineSegments2(frameGeo, frameMat);
+    selectFrame.rotation.x = -Math.PI / 2;
+    selectFrame.renderOrder = 2;
+    selectFrame.visible = false;
+    scene.add(selectFrame);
+    const highlight = (id: string | null) => {
+      selectFrame.visible = placeFill(selectFill, id);
+      selectFrame.scale.copy(selectFill.scale);
+      selectFrame.position.copy(selectFill.position).setY(0.006);
+    };
     highlightRef.current = highlight;
     highlight(selectedIdRef.current);
 
@@ -450,15 +515,18 @@ export default function MachineViewer({
     renderer.domElement.addEventListener("pointermove", onPointerMove);
     renderer.domElement.addEventListener("pointerleave", onPointerLeave);
 
-    let down: { x: number; y: number } | null = null;
+    // A tap / click is one primary pointer that goes down and up without moving far. A second finger
+    // (pinch / two-finger pan) or a cancelled touch is never a tap.
+    let down: { id: number; x: number; y: number; tolerance: number } | null = null;
     const onPointerDown = (e: PointerEvent) => {
-      down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+      down = e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY, tolerance: e.pointerType === "mouse" ? CLICK_TOLERANCE : TAP_TOLERANCE } : null;
     };
+    const onPointerCancel = () => (down = null);
     const onPointerUp = (e: PointerEvent) => {
       const start = down;
       down = null;
-      if (!start || machines.size === 0 || (!onSelectRef.current && !onZoneSelectRef.current)) return;
-      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_TOLERANCE) return; // it was a drag
+      if (!start || start.id !== e.pointerId || machines.size === 0 || (!onSelectRef.current && !onZoneSelectRef.current)) return;
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > start.tolerance) return; // it was a drag
       const id = pickMachine(e);
       onSelectRef.current?.(id);
       // A click on a machine only selects it; a click on bare zone floor zooms to that zone; elsewhere zooms back out.
@@ -466,6 +534,7 @@ export default function MachineViewer({
     };
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     renderer.domElement.addEventListener("pointerup", onPointerUp);
+    renderer.domElement.addEventListener("pointercancel", onPointerCancel);
 
     // Transparent double-sided materials (glass, walls, floor tints) are drawn in one pass. Otherwise three.js
     // draws each of them twice, flipping `side` and flagging needsUpdate on every draw — hundreds of shader
@@ -479,6 +548,7 @@ export default function MachineViewer({
       const width = container.clientWidth || 1;
       const h = height === "fill" ? container.clientHeight || 1 : height;
       renderer.setSize(width, h);
+      frameMat.resolution.set(width, h); // fat-line widths are in px of this size
       camera.aspect = width / h;
       if (viewShift[0] || viewShift[1]) camera.setViewOffset(width, h, -viewShift[0] * width, viewShift[1] * h, width, h);
       else camera.clearViewOffset();
@@ -493,6 +563,7 @@ export default function MachineViewer({
 
     let start: number | undefined;
     let frame = 0;
+    let drawn = false;
     // Badges: HTML labels pinned to the top centre of each machine, re-projected every frame.
     const heads = new Map<string, THREE.Vector3>();
     const projected = new THREE.Vector3();
@@ -536,9 +607,17 @@ export default function MachineViewer({
         camera.position.copy(controls.target).add(flyOffset.setFromSpherical(flyPos));
         if (k >= 1) fly = null;
       }
+      const idle = idleRotateRef.current > 0 && !fly && now - lastInput >= idleRotateRef.current;
+      if (idle) controls.autoRotate = true;
+      else if (idleSpinning) controls.autoRotate = false;
+      idleSpinning = idle;
       controls.update();
       renderer.render(scene, camera);
       placeBadges();
+      if (!drawn) {
+        drawn = true;
+        onReadyRef.current?.();
+      }
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
@@ -555,12 +634,16 @@ export default function MachineViewer({
       paintZonesRef.current = null;
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointercancel", onPointerCancel);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
       fillGeo.dispose();
       fillMat.dispose();
+      frameGeo.dispose();
+      frameMat.dispose();
       zoneDisposables.forEach((d) => d.dispose());
       controls.removeEventListener("start", stopAutoRotate);
+      inputEvents.forEach((type) => window.removeEventListener(type, onInput));
       controls.dispose();
       const materials = new Set<THREE.Material>();
       scene.traverse((child) => {

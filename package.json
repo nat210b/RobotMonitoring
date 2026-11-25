@@ -1,6 +1,6 @@
 {
   "name": "robot_monitoring",
-  "version": "1.0.1",
+  "version": "1.0.3",
   "private": true,
   "scripts": {
     "dev": "node --import ./scripts/load-env.mjs .\\node_modules\\next\\dist\\bin\\next dev",

@@ -25,7 +25,7 @@ function every(ms: number, label: string, task: () => Promise<void>): NodeJS.Tim
 
 /**
  * Starts the two background checks, at most once per process:
- *  - every 10 s: read the status log: a PASS result sets a robot to PASS, repeated FAILs set MAINTAIN
+ *  - every 10 s: read the status log: the latest PASS -> PASS, the latest FAIL -> FAIL, five FAILs in a row -> MAINTAIN
  *  - every 60 s: switch off robots whose updatedAt is over a minute old
  */
 export function startRobotPowerWatcher() {
@@ -34,8 +34,9 @@ export function startRobotPowerWatcher() {
   console.log("[robot-watch] started (status log every 10 s, power every 60 s)");
   g.__robotWatchers = [
     every(LOG_CHECK_EVERY_MS, "robot-status", async () => {
-      const { PASS, MAINTAIN } = await syncAllRobotStatuses();
+      const { PASS, FAIL, MAINTAIN } = await syncAllRobotStatuses();
       if (PASS) console.log(`[robot-status] ${PASS} robot(s) set to PASS after a PASS result`);
+      if (FAIL) console.log(`[robot-status] ${FAIL} robot(s) set to FAIL after a FAIL result`);
       if (MAINTAIN) console.log(`[robot-status] ${MAINTAIN} robot(s) moved to MAINTAIN after repeated FAILs`);
     }),
     every(POWER_CHECK_EVERY_MS, "robot-power", async () => {

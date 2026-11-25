@@ -2,6 +2,7 @@ import "server-only";
 import type { ObjectId } from "mongodb";
 import { getDb } from "./mongodb";
 import type { RobotStatusInput, RobotStatusLogEntry } from "./robotStatus";
+import type { RobotStatus } from "./robots";
 
 export class UnknownRobotError extends Error {
   constructor(robotId: string) {
@@ -28,13 +29,15 @@ export async function insertRobotStatus(input: RobotStatusInput): Promise<{ id: 
 export const MAINTAIN_AFTER_FAILS = 5;
 
 /**
- * Brings a robot's robotStatus in line with its inspection log:
- *  - the latest result is PASS: a single PASS puts a FAIL/MAINTAIN robot back to PASS;
- *  - the latest MAINTAIN_AFTER_FAILS results are all FAIL: the robot goes to MAINTAIN.
+ * Brings a robot's robotStatus in line with its inspection log (the same rules /show uses):
+ *  - the latest result is PASS: the robot goes to PASS (a single PASS also ends FAIL / MAINTAIN);
+ *  - the latest MAINTAIN_AFTER_FAILS results are all FAIL: the robot goes to MAINTAIN;
+ *  - otherwise the latest result is FAIL: the robot goes to FAIL, unless it is already in MAINTAIN
+ *    (a robot under maintenance stays there until a PASS).
  * Returns the status it changed the robot to, or null if nothing changed.
  * updatedAt is left alone: it tracks when the robot last reported, which the power check relies on.
  */
-export async function syncRobotStatus(robotId: string): Promise<"PASS" | "MAINTAIN" | null> {
+export async function syncRobotStatus(robotId: string): Promise<RobotStatus | null> {
   const db = await getDb();
   const latest = await db
     .collection("robotStatus")
@@ -51,6 +54,10 @@ export async function syncRobotStatus(robotId: string): Promise<"PASS" | "MAINTA
     const r = await robots.updateOne({ robotID: robotId, robotStatus: { $ne: "MAINTAIN" } }, { $set: { robotStatus: "MAINTAIN" } });
     return r.modifiedCount ? "MAINTAIN" : null;
   }
+  if (latest[0]?.status === "FAIL") {
+    const r = await robots.updateOne({ robotID: robotId, robotStatus: { $nin: ["FAIL", "MAINTAIN"] } }, { $set: { robotStatus: "FAIL" } });
+    return r.modifiedCount ? "FAIL" : null;
+  }
   return null;
 }
 
@@ -59,10 +66,10 @@ export async function syncRobotStatus(robotId: string): Promise<"PASS" | "MAINTA
  * API, but results written straight into MongoDB skip that, so the server also sweeps periodically.
  * Returns how many robots changed status.
  */
-export async function syncAllRobotStatuses(): Promise<Record<"PASS" | "MAINTAIN", number>> {
+export async function syncAllRobotStatuses(): Promise<Record<RobotStatus, number>> {
   const db = await getDb();
   const ids = await db.collection("robots").distinct("robotID");
-  const changed = { PASS: 0, MAINTAIN: 0 };
+  const changed = { PASS: 0, FAIL: 0, MAINTAIN: 0 };
   for (const id of ids) {
     if (typeof id !== "string") continue;
     const to = await syncRobotStatus(id);
@@ -72,11 +79,11 @@ export async function syncAllRobotStatuses(): Promise<Record<"PASS" | "MAINTAIN"
 }
 
 /** Latest inspection results from `robotStatus`, newest first. */
-export async function listRobotStatusLog(limit = 200): Promise<RobotStatusLogEntry[]> {
+export async function listRobotStatusLog(limit = 200, since?: Date): Promise<RobotStatusLogEntry[]> {
   const docs = await (await getDb())
     // Existing documents name the robot `robotID` (like the robots collection); older code wrote `robot_id`.
     .collection<Omit<RobotStatusInput, "robot_id"> & { _id: ObjectId; robot_id?: string; robotID?: string }>("robotStatus")
-    .find({})
+    .find(since ? { datetime: { $gte: since } } : {})
     .sort({ datetime: -1 })
     .limit(limit)
     .toArray();

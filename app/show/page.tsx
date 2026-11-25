@@ -2,6 +2,7 @@ import { ROOM_NAME } from "../component/room/floorPlan";
 import RoomWorkspace from "../component/room/RoomWorkspace";
 import { Clock } from "../component/ui";
 import { TeamBadge } from "../component/signature/BrandMarks";
+import { BUILD_INFO } from "../lib/buildInfo.server";
 
 export default function ShowPage() {
   return (
@@ -24,7 +25,7 @@ export default function ShowPage() {
         </div>
         <div className="flex items-center gap-4"><Clock /><TeamBadge /></div>
       </header>
-      <RoomWorkspace presentation />
+      <RoomWorkspace presentation buildInfo={BUILD_INFO} />
     </main>
   );
 }

@@ -1,10 +1,17 @@
 import * as THREE from "three";
 import { MACHINE_FACTORIES, type MachineType } from "./model";
 
-const SIZE = 160;
+/** Camera framing shared by the static thumbnail and the live MachineViewer that replaces it, so they line up exactly. */
+export const THUMBNAIL_CAMERA = [1, 0.9, 1.2] as const;
+export const THUMBNAIL_VIEW_DISTANCE = 2.6;
+
+/** 4:3, the shape of the picture slot it is shown in; rendered at ~3x the slot size for sharpness. */
+const WIDTH = 280;
+const HEIGHT = 210;
 
 /**
- * Small PNG picture of each machine type's 3D model (data URLs), rendered offscreen in one go.
+ * Small PNG picture of each machine type's 3D model (data URLs), rendered offscreen in one go. Camera and
+ * lighting match MachineViewer's, so a live view can take over from the picture without a jump.
  * Browser only: needs WebGL. Returns an empty map if the context can't be created.
  */
 export function renderMachineThumbnails(types: Iterable<MachineType>): Map<MachineType, string> {
@@ -16,26 +23,32 @@ export function renderMachineThumbnails(types: Iterable<MachineType>): Map<Machi
     return out;
   }
   renderer.setPixelRatio(1);
-  renderer.setSize(SIZE, SIZE);
+  renderer.setSize(WIDTH, HEIGHT);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  const camera = new THREE.PerspectiveCamera(35, 1);
+  const camera = new THREE.PerspectiveCamera(35, WIDTH / HEIGHT);
   for (const type of new Set(types)) {
-    const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xaeb6c0, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(2, 4, 3);
-    scene.add(sun);
-
     const { object } = MACHINE_FACTORIES[type]();
-    scene.add(object);
     const box = new THREE.Box3().setFromObject(object);
     const center = box.getCenter(new THREE.Vector3());
     const radius = box.getSize(new THREE.Vector3()).length() / 2;
+
+    const scene = new THREE.Scene();
+    scene.add(object);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xaeb6c0, 1.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    sun.position.set(center.x + radius * 2, radius * 4, center.z + radius * 3);
+    sun.target.position.copy(center);
+    scene.add(sun, sun.target);
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true;
+    });
+
     camera.near = radius * 0.01;
     camera.far = radius * 50;
     camera.updateProjectionMatrix();
-    camera.position.copy(center).add(new THREE.Vector3(1, 0.9, 1.2).normalize().multiplyScalar(radius * 2.6));
+    camera.position.copy(center).add(new THREE.Vector3(...THUMBNAIL_CAMERA).normalize().multiplyScalar(radius * THUMBNAIL_VIEW_DISTANCE));
     camera.lookAt(center);
 
     renderer.render(scene, camera);
