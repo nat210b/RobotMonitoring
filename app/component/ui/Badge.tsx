@@ -34,7 +34,7 @@ export function Badge({
 }: HTMLAttributes<HTMLSpanElement> & { tone?: BadgeTone; solid?: boolean; /** Custom background (overrides tone). */ color?: string; /** Custom text colour. */ ink?: string; /** Rectangular (slightly rounded corners) instead of a pill. */ square?: boolean }) {
   return (
     <span
-      style={color ? { backgroundColor: color, color: ink ?? "#fff", ...style } : style}
+      style={color ? { backgroundColor: color, color: ink ?? "oklch(100% 0 0)", ...style } : style}
       className={cn(
         "hud-cut inline-flex items-center", "px-2.5 py-0.5 text-xs font-medium",
         solid ? cn(solidTones[tone], "border border-white/80 px-3 py-1 text-sm font-bold tracking-wide shadow-md") : tones[tone],

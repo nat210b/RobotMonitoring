@@ -3,32 +3,32 @@
 /* ───────── Design tokens ───────── */
 :root {
   /* brand */
-  --brand: #38bdf8;
-  --brand-hover: #0ea5e9;
-  --brand-active: #0284c7;
-  --brand-soft: #e3f4fd;
-  --on-brand: #062a40;
+  --brand: oklch(75.35% 0.139 232.7);
+  --brand-hover: oklch(68.47% 0.148 237.3);
+  --brand-active: oklch(58.76% 0.139 242.0);
+  --brand-soft: oklch(95.72% 0.022 230.5);
+  --on-brand: oklch(27.26% 0.057 240.8);
 
   /* surfaces */
-  --background: #ffffff;
-  --surface: #ffffff;
-  --surface-2: #f5f8fd;
-  --surface-3: #ecf1fa;
+  --background: oklch(100% 0 0);
+  --surface: oklch(100% 0 0);
+  --surface-2: oklch(97.83% 0.007 260.7);
+  --surface-3: oklch(95.70% 0.013 262.4);
 
   /* text */
-  --foreground: #1e2a38;
-  --muted: #78878b;
+  --foreground: oklch(28.05% 0.031 252.7);
+  --muted: oklch(61.26% 0.019 215.5);
 
   /* lines */
-  --border: #b6dcf2;
+  --border: oklch(87.43% 0.050 233.5);
 
   /* status */
-  --success: #16a34a;
+  --success: oklch(62.71% 0.170 149.2);
   /* lighter green for text and dots on dark panels */
-  --success-light: #22c55e;
-  --danger: #d64545;
-  --warning: #d98e04;
-  --info: #6366f1;
+  --success-light: oklch(72.27% 0.192 149.6);
+  --danger: oklch(59.66% 0.182 24.5);
+  --warning: oklch(70.60% 0.151 71.9);
+  --info: oklch(58.54% 0.204 277.1);
 
   /* shape */
   /* square corners everywhere: cards, controls, badges, panels (circles such as dots and rings stay round) */
@@ -36,9 +36,11 @@
   --radius-control: 0px;
 
   /* futuristic (HUD) look: all derived from the brand colour, so the theme colour is unchanged */
-  --hud-fill: color-mix(in srgb, var(--brand) 6%, var(--surface));
-  --hud-glow: color-mix(in srgb, var(--brand) 16%, transparent);
-  --hud-grid: color-mix(in srgb, var(--brand) 9%, transparent);
+  --hud-fill: color-mix(in oklch, var(--brand) 6%, var(--surface));
+  --hud-glow: color-mix(in oklch, var(--brand) 16%, transparent);
+  --hud-grid: color-mix(in oklch, var(--brand) 9%, transparent);
+  --scrollbar-thumb: var(--brand-active);
+  --scrollbar-track: color-mix(in oklab, var(--brand) 10%, var(--surface));
 
   /* motion */
   --ease: cubic-bezier(0.2, 0, 0, 1);
@@ -49,28 +51,32 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --background: #0e1620;
-    --surface: #152130;
-    --surface-2: #1b2a3b;
-    --surface-3: #23344a;
-    --brand-soft: #0f3350;
-    --foreground: #e8eef2;
-    --border: #1f5c85;
-    --hud-glow: color-mix(in srgb, var(--brand) 30%, transparent);
-    --success-light: #4ade80;
+    --background: oklch(19.74% 0.024 254.4);
+    --surface: oklch(24.42% 0.034 254.5);
+    --surface-2: oklch(28.00% 0.038 252.2);
+    --surface-3: oklch(32.09% 0.046 255.2);
+    --brand-soft: oklch(31.14% 0.066 246.6);
+    --foreground: oklch(94.57% 0.008 236.6);
+    --border: oklch(45.60% 0.091 242.3);
+    --hud-glow: color-mix(in oklch, var(--brand) 30%, transparent);
+    --success-light: oklch(80.03% 0.182 151.7);
+    --scrollbar-thumb: var(--brand);
+    --scrollbar-track: color-mix(in oklab, var(--brand) 8%, var(--surface));
   }
 }
 
 :root[data-theme="dark"] {
-  --background: #0e1620;
-  --surface: #152130;
-  --surface-2: #1b2a3b;
-  --surface-3: #23344a;
-  --brand-soft: #0f3350;
-  --foreground: #e8eef2;
-  --border: #1f5c85;
-  --hud-glow: color-mix(in srgb, var(--brand) 30%, transparent);
-  --success-light: #4ade80;
+  --background: oklch(19.74% 0.024 254.4);
+  --surface: oklch(24.42% 0.034 254.5);
+  --surface-2: oklch(28.00% 0.038 252.2);
+  --surface-3: oklch(32.09% 0.046 255.2);
+  --brand-soft: oklch(31.14% 0.066 246.6);
+  --foreground: oklch(94.57% 0.008 236.6);
+  --border: oklch(45.60% 0.091 242.3);
+  --hud-glow: color-mix(in oklch, var(--brand) 30%, transparent);
+  --success-light: oklch(80.03% 0.182 151.7);
+  --scrollbar-thumb: var(--brand);
+  --scrollbar-track: color-mix(in oklab, var(--brand) 8%, var(--surface));
 }
 
 @theme inline {
@@ -117,6 +123,12 @@ body {
 :focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
+}
+
+/* SortableList: the grabbing cursor stays for the whole drag, wherever the pointer goes. */
+html.sorting,
+html.sorting * {
+  cursor: grabbing !important;
 }
 
 /* ───────── 12-column grid (responds to container width, mobile-first) ───────── */
@@ -184,23 +196,23 @@ body {
   background: linear-gradient(155deg, var(--hud-fill), var(--surface) 65%);
   box-shadow:
     0 0 22px var(--hud-glow),
-    inset 0 0 0 1px color-mix(in srgb, var(--hud-accent, var(--brand)) 10%, transparent);
+    inset 0 0 0 1px color-mix(in oklch, var(--hud-accent, var(--brand)) 10%, transparent);
 }
 /* Red neon variant of .hud (glow, tint, corner brackets), e.g. a failed inspection. */
 .hud-danger {
   --hud-accent: var(--danger);
-  --hud-glow: color-mix(in srgb, var(--danger) 55%, transparent);
-  --hud-fill: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  --hud-glow: color-mix(in oklch, var(--danger) 55%, transparent);
+  --hud-fill: color-mix(in oklch, var(--danger) 8%, var(--surface));
   box-shadow:
-    0 0 10px 1px color-mix(in srgb, var(--danger) 80%, transparent),
-    0 0 30px 4px color-mix(in srgb, var(--danger) 45%, transparent),
-    inset 0 0 14px color-mix(in srgb, var(--danger) 25%, transparent);
+    0 0 10px 1px color-mix(in oklch, var(--danger) 80%, transparent),
+    0 0 30px 4px color-mix(in oklch, var(--danger) 45%, transparent),
+    inset 0 0 14px color-mix(in oklch, var(--danger) 25%, transparent);
 }
 /* Green variant of .hud (outline, tint, glow), e.g. a passed inspection. */
 .hud-success {
   --hud-accent: var(--success);
-  --hud-glow: color-mix(in srgb, var(--success) 30%, transparent);
-  --hud-fill: color-mix(in srgb, var(--success) 8%, var(--surface));
+  --hud-glow: color-mix(in oklch, var(--success) 30%, transparent);
+  --hud-fill: color-mix(in oklch, var(--success) 8%, var(--surface));
 }
 .hud-glass.hud-success {
   --neon: var(--success);
@@ -231,7 +243,7 @@ body {
    brightens toward the bottom-right, and bright specular glints in the top-left / bottom-right corners
    (replacing the .hud brackets). Keeps the .hud outer glow. Place after .hud / .hud-danger. */
 .hud-glass {
-  --neon: var(--hud-accent, #38bdf8);
+  --neon: var(--hud-accent, oklch(75.35% 0.139 232.7));
   --chamfer: 14px;
   clip-path: polygon(
     var(--chamfer) 0, calc(100% - var(--chamfer)) 0, 100% var(--chamfer),
@@ -239,15 +251,15 @@ body {
     var(--chamfer) 100%, 0 calc(100% - var(--chamfer)), 0 var(--chamfer)
   );
   border-color: transparent;
-  box-shadow: inset 0 0 22px color-mix(in srgb, var(--neon) 22%, transparent);
+  box-shadow: inset 0 0 22px color-mix(in oklch, var(--neon) 22%, transparent);
   background:
-    linear-gradient(160deg, color-mix(in srgb, var(--neon) 14%, transparent), color-mix(in srgb, var(--neon) 5%, transparent)),
-    color-mix(in srgb, var(--surface) 55%, transparent);
+    linear-gradient(160deg, color-mix(in oklch, var(--neon) 14%, transparent), color-mix(in oklch, var(--neon) 5%, transparent)),
+    color-mix(in oklch, var(--surface) 55%, transparent);
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
 }
 .hud-glass[data-selected] {
-  box-shadow: inset 0 0 30px color-mix(in srgb, var(--neon) 45%, transparent);
+  box-shadow: inset 0 0 30px color-mix(in oklch, var(--neon) 45%, transparent);
 }
 /* Neon outline that follows the chamfered shape (a ring cut out with a mask). */
 .hud-glass::before {
@@ -258,8 +270,8 @@ body {
   padding: 1.5px;
   background: var(--neon);
   clip-path: inherit;
-  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  -webkit-mask: linear-gradient(oklch(0% 0 0) 0 0) content-box exclude, linear-gradient(oklch(0% 0 0) 0 0);
+  mask: linear-gradient(oklch(0% 0 0) 0 0) content-box exclude, linear-gradient(oklch(0% 0 0) 0 0);
 }
 /* Small accent bars, as in the reference frames. */
 .hud-glass::after {
@@ -281,6 +293,55 @@ body {
 .hud-bar {
   background: linear-gradient(90deg, var(--hud-fill), var(--surface) 35%, var(--surface) 65%, var(--hud-fill));
   box-shadow: 0 0 18px var(--hud-glow);
+}
+
+/* ───────── Scrollbars ─────────
+   Thick square neon bar on every scrolling element. In the base layer so utilities such as
+   [scrollbar-width:none] and [&::-webkit-scrollbar]:hidden can still override it.
+   Chromium / Safari ignore ::-webkit-scrollbar once scrollbar-width or scrollbar-color is set, so the
+   standard properties are only for browsers without the pseudo-elements (Firefox). */
+@layer base {
+  @media (prefers-contrast: more) {
+    * {
+      --scrollbar-thumb: var(--foreground);
+      --scrollbar-track: var(--background);
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+  }
+  ::-webkit-scrollbar {
+    width: 14px;
+    height: 14px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--scrollbar-thumb) 35%, transparent);
+  }
+  ::-webkit-scrollbar-thumb {
+    min-width: 48px;
+    min-height: 48px;
+    /* transparent border: a gap between the bar and the track's outline */
+    border: 2px solid transparent;
+    border-radius: 0;
+    background-color: var(--scrollbar-thumb);
+    background-clip: padding-box;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--scrollbar-thumb) 40%, white),
+      inset 0 0 6px color-mix(in oklab, white 65%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background-color: color-mix(in oklab, var(--scrollbar-thumb) 75%, white);
+    box-shadow:
+      inset 0 0 0 1px white,
+      inset 0 0 8px white;
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 }
 
 /* ───────── Selector (segmented control with a sliding thumb) ───────── */
@@ -378,7 +439,7 @@ body {
 body .cpai-splash-screen {
   --cpai-cyan: var(--brand);
   --cpai-text: var(--foreground);
-  background: radial-gradient(ellipse 55% 45% at 50% 41%, color-mix(in srgb, var(--brand) 14%, var(--surface)) 0%, var(--background) 62%, var(--background) 100%);
+  background: radial-gradient(ellipse 55% 45% at 50% 41%, color-mix(in oklch, var(--brand) 14%, var(--surface)) 0%, var(--background) 62%, var(--background) 100%);
 }
 body .cpai-splash-field__grid {
   background-image:
@@ -387,34 +448,34 @@ body .cpai-splash-field__grid {
   opacity: 0.18;
 }
 body .cpai-splash-field__arc {
-  border-color: color-mix(in srgb, var(--brand) 48%, transparent);
-  box-shadow: 0 -1px 16px color-mix(in srgb, var(--brand) 14%, transparent);
+  border-color: color-mix(in oklch, var(--brand) 48%, transparent);
+  box-shadow: 0 -1px 16px color-mix(in oklch, var(--brand) 14%, transparent);
 }
 body .cpai-splash-emblem-halo {
-  background: radial-gradient(circle, color-mix(in srgb, var(--brand) 26%, transparent), transparent 66%);
+  background: radial-gradient(circle, color-mix(in oklch, var(--brand) 26%, transparent), transparent 66%);
 }
 body .cpai-splash-emblem {
   /* thin dark edge so the logo's white half stays visible on a light background */
-  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--brand-active) 85%, black)) drop-shadow(0 0 14px color-mix(in srgb, var(--brand) 30%, transparent));
+  filter: drop-shadow(0 0 1px color-mix(in oklch, var(--brand-active) 85%, black)) drop-shadow(0 0 14px color-mix(in oklch, var(--brand) 30%, transparent));
 }
 body .cpai-splash-tagline,
 body .cpai-splash-status {
   color: var(--muted);
 }
 body .cpai-splash-footnote {
-  color: color-mix(in srgb, var(--muted) 75%, transparent);
+  color: color-mix(in oklch, var(--muted) 75%, transparent);
 }
 body .cpai-splash-progress__track {
   background: var(--surface-3);
-  border-color: color-mix(in srgb, var(--brand) 25%, transparent);
+  border-color: color-mix(in oklch, var(--brand) 25%, transparent);
 }
 body .cpai-splash-progress__bar {
-  background: linear-gradient(90deg, var(--brand-active), var(--brand), color-mix(in srgb, var(--brand) 55%, white));
-  box-shadow: 0 0 12px color-mix(in srgb, var(--brand) 70%, transparent);
+  background: linear-gradient(90deg, var(--brand-active), var(--brand), color-mix(in oklch, var(--brand) 55%, white));
+  box-shadow: 0 0 12px color-mix(in oklch, var(--brand) 70%, transparent);
 }
 body .cpai-splash-skip {
-  background: color-mix(in srgb, var(--surface) 80%, transparent);
-  border-color: color-mix(in srgb, var(--brand) 40%, transparent);
+  background: color-mix(in oklch, var(--surface) 80%, transparent);
+  border-color: color-mix(in oklch, var(--brand) 40%, transparent);
   color: var(--foreground);
 }
 body .cpai-splash-skip:hover {

@@ -1,5 +1,7 @@
-## Three.js Guidelines
-# Core Rules
+# Three.js Guidelines
+
+## Core Rules
+
 - Follow the installed Three.js version.
 - Inspect existing scene architecture before making changes.
 - Keep Three.js logic separate from UI components where practical.
@@ -9,7 +11,9 @@
 - Handle resize and component unmount.
 - Avoid unnecessary rendering operations.
 - Keep 3D visualization responsive.
-# Robot Visualization
+
+## Robot Visualization
+
 - Maintain consistent robot coordinates and positioning.
 - Keep robot identification consistent with monitoring data.
 - Distinguish robot operational states visually.
@@ -17,11 +21,15 @@
 - FAIL = Red.
 - WARNING = Amber.
 - IDLE = Gray.
-# Theme
+
+## Theme
+
 - Support Dark and Light environments.
 - Use centralized theme tokens where applicable.
 - Keep scene lighting and background consistent with the active theme.
-# Performance
+
+## Performance
+
 - Avoid unnecessary React state updates.
 - Avoid creating duplicate rendering loops.
 - Clean up event listeners and animation frames.

@@ -16,24 +16,26 @@ Use a futuristic operations HUD: cool cyan accents, dark or light layered surfac
 
 ### Color tokens
 
+All tokens are defined as `oklch(L% C H)` (see [`app/globals.css`](../../app/globals.css)); `color-mix()` throughout the stylesheet also interpolates `in oklch` to match. Three.js has no OKLCH parser, so any color that also feeds a three.js material (room/machine model colors, `ROOM_SECTIONS` colors in `floorPlan.ts`) is produced by the `oklch()` / `oklchCss()` helpers in [`app/lib/color.ts`](../../app/lib/color.ts) instead of a literal `oklch(...)` string — same math, just converted to a hex number/string three.js can read. A plain DOM/CSS color (no three.js involved) should always be a literal `oklch(...)` string.
+
 | Token | Light | Dark / use |
 | --- | --- | --- |
-| `--brand` | `#38BDF8` | Primary cyan accent in both themes |
-| `--brand-hover` | `#0EA5E9` | Hover accent |
-| `--brand-active` | `#0284C7` | Pressed accent |
-| `--brand-soft` | `#E3F4FD` | Dark: `#0F3350`; selected and soft brand fills |
-| `--on-brand` | `#062A40` | Text on primary brand fill |
-| `--background` | `#FFFFFF` | Dark: `#0E1620`; page backdrop |
-| `--surface` | `#FFFFFF` | Dark: `#152130`; panels and controls |
-| `--surface-2` | `#F5F8FD` | Dark: `#1B2A3B`; secondary panels |
-| `--surface-3` | `#ECF1FA` | Dark: `#23344A`; hover and nested surfaces |
-| `--foreground` | `#1E2A38` | Dark: `#E8EEF2`; primary text |
-| `--muted` | `#78878B` | Supporting text |
-| `--border` | `#B6DCF2` | Dark: `#1F5C85`; lines and dividers |
-| `--success` | `#16A34A` | PASS state; dark text/dots may use `--success-light` (`#22C55E`, dark `#4ADE80`) |
-| `--danger` | `#D64545` | FAIL state and destructive actions |
-| `--warning` | `#D98E04` | Maintenance and caution |
-| `--info` | `#6366F1` | Informational state |
+| `--brand` | `oklch(75.35% 0.139 232.7)` | Primary cyan accent in both themes |
+| `--brand-hover` | `oklch(68.47% 0.148 237.3)` | Hover accent |
+| `--brand-active` | `oklch(58.76% 0.139 242.0)` | Pressed accent |
+| `--brand-soft` | `oklch(95.72% 0.022 230.5)` | Dark: `oklch(31.14% 0.066 246.6)`; selected and soft brand fills |
+| `--on-brand` | `oklch(27.26% 0.057 240.8)` | Text on primary brand fill |
+| `--background` | `oklch(100% 0 0)` | Dark: `oklch(19.74% 0.024 254.4)`; page backdrop |
+| `--surface` | `oklch(100% 0 0)` | Dark: `oklch(24.42% 0.034 254.5)`; panels and controls |
+| `--surface-2` | `oklch(97.83% 0.007 260.7)` | Dark: `oklch(28.00% 0.038 252.2)`; secondary panels |
+| `--surface-3` | `oklch(95.70% 0.013 262.4)` | Dark: `oklch(32.09% 0.046 255.2)`; hover and nested surfaces |
+| `--foreground` | `oklch(28.05% 0.031 252.7)` | Dark: `oklch(94.57% 0.008 236.6)`; primary text |
+| `--muted` | `oklch(61.26% 0.019 215.5)` | Supporting text |
+| `--border` | `oklch(87.43% 0.050 233.5)` | Dark: `oklch(45.60% 0.091 242.3)`; lines and dividers |
+| `--success` | `oklch(62.71% 0.170 149.2)` | PASS state; dark text/dots may use `--success-light` (`oklch(72.27% 0.192 149.6)`, dark `oklch(80.03% 0.182 151.7)`) |
+| `--danger` | `oklch(59.66% 0.182 24.5)` | FAIL state and destructive actions |
+| `--warning` | `oklch(70.60% 0.151 71.9)` | Maintenance and caution |
+| `--info` | `oklch(58.54% 0.204 277.1)` | Informational state |
 
 Use semantic tokens (`text-danger`, `bg-success`, and `Badge` tones) instead of hard-coded status colors. Pair color with a visible label or icon: PASS is green, FAIL is red, and maintenance is amber.
 
@@ -68,8 +70,11 @@ Use semantic tokens (`text-danger`, `bg-success`, and `Badge` tones) instead of 
 - `Toggle` is the on/off control (there is no checkbox): an angular HUD switch with `role="switch"`, a label, an optional hint, an ON/OFF readout, and sizes `md` and `sm` (dense lists). Disabled toggles fade and cannot be pressed.
 - `Modal` also takes `width` and `height` (Tailwind class literals; default width `w-[26rem]`, height up to 80% of the screen) and a `footer` pinned under the scrolling body for actions and status. It keeps a 1rem margin plus the device safe area on every side. Use it for confirmations too, not the browser's `confirm()`.
 - `StatCard` shows a spaced-out label over a large glowing number, tones `brand`, `success`, `danger`, `warning`; use it for PASS / FAIL counts.
+- `Slideshow` loops pictures with jump cuts (no slide or fade), with Play / Pause and numbered step buttons; a single picture shows without controls, and it starts paused under `prefers-reduced-motion`. A zoomed section uses it for its part's production step images.
+- `SortableList` is a vertical list reordered by dragging: press and drag a row (mouse / pen; its buttons stay clickable) or its grip handle (touch). While a row is held, the others slide out of its way and a dashed brand outline shows the space it will drop into; Escape cancels. From the keyboard, the focused grip moves its row with the up / down arrow keys, so rows need no move buttons. Section machine order and production step images use it.
 - `Clock` is the live HUD clock (24-hour time, English date). It renders empty until mounted, so it never reads the time during render; do the same for any time-based UI to avoid prerender errors.
 - Keep controls labeled, keyboard-operable, and supplied with accessible names. Do not rely on color alone to communicate robot state.
+- Use `lucide-react` for icons (e.g. `<Settings size={16} aria-hidden />`) instead of hand-drawn inline SVG, so icons stay visually consistent; add an `aria-label`/`title` on the button when the icon is the only content. `StatusIcon` (power-off / warning) stays a bespoke illustrated SVG — it is a styled status badge, not a plain icon.
 
 ## Machine visualization
 

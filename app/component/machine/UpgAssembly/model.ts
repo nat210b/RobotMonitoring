@@ -16,6 +16,7 @@ import {
   type RobotMotion,
   type Materials,
 } from "../parts";
+import { oklch } from "@/app/lib/color";
 
 /**
  * UPG ASSEMBLY station, modelled from the drawings in
@@ -234,7 +235,7 @@ export function createUpgAssembly(): MachineParts {
   }
   // Large green bowl on a white base (back-right), feeding the long track on its left
   const green = fromTop(1150, 330);
-  const gb = createBowlFeeder(m, 0.1, 0.8, m.white, false, 0x2fbf3a);
+  const gb = createBowlFeeder(m, 0.1, 0.8, m.white, false, oklch(0.7048, 0.2095, 143.9));
   gb.object.scale.set(2.6, 1.1, 2.6);
   gb.object.position.set(green.x, T, green.z);
   add(gb.object);

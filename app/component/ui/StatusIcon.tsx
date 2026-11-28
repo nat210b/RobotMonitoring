@@ -3,8 +3,8 @@ import { cn } from "./cn";
 export type StatusIconKind = "power-off" | "warning";
 
 const TONE = {
-  "power-off": { main: "#ff2a2a", label: "Power off" },
-  warning: { main: "#ffc21a", label: "Warning" },
+  "power-off": { main: "oklch(64.27% 0.243 27.6)", label: "Power off" },
+  warning: { main: "oklch(84.64% 0.169 84.9)", label: "Warning" },
 } as const;
 
 /**
@@ -25,7 +25,7 @@ export function StatusIcon({ kind, title, className }: { kind: StatusIconKind; t
       <title>{title ?? label}</title>
       {kind === "power-off" ? (
         <g fill="none" stroke="currentColor" strokeLinecap="round">
-          <circle cx="32" cy="32" r="29" fill="rgba(10,14,20,0.82)" strokeWidth="3" />
+          <circle cx="32" cy="32" r="29" fill="oklch(16.25% 0.014 258.4 / 0.82)" strokeWidth="3" />
           <circle cx="32" cy="32" r="24" strokeWidth="1" strokeDasharray="2 5" opacity="0.7" />
           <path d="M21.5 22.5a15.5 15.5 0 1 0 21 0" strokeWidth="4.5" />
           <path d="M32 13.5v17" strokeWidth="4.5" />
@@ -34,7 +34,7 @@ export function StatusIcon({ kind, title, className }: { kind: StatusIconKind; t
         <g>
           <path
             d="M32 5.5c1.6 0 3.1.9 3.9 2.3l24 42c1.5 2.7-.4 6-3.5 6H7.6c-3.1 0-5-3.3-3.5-6l24-42c.8-1.4 2.3-2.3 3.9-2.3z"
-            fill="rgba(10,14,20,0.82)"
+            fill="oklch(16.25% 0.014 258.4 / 0.82)"
             stroke="currentColor"
             strokeWidth="3.2"
             strokeLinejoin="round"

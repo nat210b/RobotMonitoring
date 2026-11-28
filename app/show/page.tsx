@@ -9,11 +9,11 @@ export default function ShowPage() {
     <main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col text-foreground outline-none">
       <header className="hud-bar flex shrink-0 items-center justify-between gap-4 border-b border-brand/50 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <span className="block shrink-0">
+          <span id="cpai-header-mark" className="block shrink-0" suppressHydrationWarning>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/cp-ai-signature/assets/cp-monogram-light.svg" alt="" className="theme-light-only size-9 object-contain" />
+            <img src="/cp-ai-signature/assets/cp-monogram-light.svg" alt="" className="theme-light-only size-9 object-contain" suppressHydrationWarning />
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/cp-ai-signature/assets/cp-monogram.svg" alt="" className="theme-dark-only size-9 object-contain" />
+            <img src="/cp-ai-signature/assets/cp-monogram.svg" alt="" className="theme-dark-only size-9 object-contain" suppressHydrationWarning />
           </span>
           <span className="block leading-tight">
             <span className="flex items-start gap-3">

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { oklch } from "@/app/lib/color";
 
 /** A built machine: the 3D object plus an optional per-frame animation step. */
 export type MachineParts = {
@@ -62,43 +63,43 @@ export function createMaterials() {
     new THREE.MeshStandardMaterial({ color, roughness, metalness });
 
   return {
-    aluminum: std(0xc5cbd3, 0.35, 0.55),
-    panel: std(0x2f3134, 0.75),
-    worktop: std(0xdde2e8, 0.55, 0.05),
-    pedestal: std(0xadb2c8, 0.5, 0.15),
-    robotWhite: std(0xf0f0ec, 0.4),
-    robotGrey: std(0xbec2c7, 0.45, 0.2),
-    accentBlue: std(0x2337c6, 0.4),
-    dark: std(0x1d1e20, 0.6),
-    steel: std(0x9aa0a8, 0.3, 0.7),
-    pcb: std(0x2f9a52, 0.6),
-    red: std(0xd65050, 0.5),
-    teal: std(0x2aa6c4, 0.4),
-    rubber: std(0x111111, 0.9),
-    disc: std(0xc9cde8, 0.4, 0.1),
-    sheet: std(0xc4c8d4, 0.6, 0.15),
-    screen: std(0x1a2230, 0.25, 0.1),
-    amber: std(0xf0a020, 0.4),
-    blackSteel: std(0x232427, 0.55, 0.35),
-    epson: std(0xd9d5cc, 0.45, 0.1),
-    panelGrey: std(0x4f5257, 0.55, 0.3),
-    pcbLight: std(0x6fae78, 0.5),
-    frameTeal: std(0x6aa79c, 0.4, 0.45),
-    frameBlue: std(0x4f8fc6, 0.4, 0.45),
-    deckBlue: std(0x5b8fe6, 0.55, 0.05),
-    pink: std(0xd9a6c8, 0.5, 0.1),
-    olive: std(0xa3ad7e, 0.6, 0.05),
-    tan: std(0xc6a888, 0.6, 0.02),
-    feederGreen: std(0x7fae94, 0.45, 0.2),
-    frameDark: std(0x4a4d52, 0.45, 0.45),
-    deckPurple: std(0x8487bd, 0.55, 0.05),
-    tealDisc: std(0x4fa69a, 0.45, 0.1),
-    maroon: std(0x7a2440, 0.55, 0.1),
-    hopperGreen: std(0x23a127, 0.5, 0.05),
-    mint: std(0x9fd6bd, 0.55, 0.05),
-    white: std(0xf2f2ee, 0.5, 0.05),
+    aluminum: std(oklch(0.8398, 0.0129, 255.5), 0.35, 0.55),
+    panel: std(oklch(0.3123, 0.0060, 258.4), 0.75),
+    worktop: std(oklch(0.9107, 0.0098, 252.8), 0.55, 0.05),
+    pedestal: std(oklch(0.7667, 0.0318, 275.5), 0.5, 0.15),
+    robotWhite: std(oklch(0.9540, 0.0053, 106.5), 0.4),
+    robotGrey: std(oklch(0.8124, 0.0083, 253.9), 0.45, 0.2),
+    accentBlue: std(oklch(0.4338, 0.2186, 268.0), 0.4),
+    dark: std(oklch(0.2348, 0.0041, 264.5), 0.6),
+    steel: std(oklch(0.7034, 0.0135, 255.5), 0.3, 0.7),
+    pcb: std(oklch(0.6085, 0.1442, 150.3), 0.6),
+    red: std(oklch(0.6110, 0.1692, 23.5), 0.5),
+    teal: std(oklch(0.6730, 0.1113, 218.5), 0.4),
+    rubber: std(oklch(0.1776, 0.0000, 0.0), 0.9),
+    disc: std(oklch(0.8537, 0.0377, 278.9), 0.4, 0.1),
+    sheet: std(oklch(0.8333, 0.0173, 271.2), 0.6, 0.15),
+    screen: std(oklch(0.2510, 0.0291, 261.4), 0.25, 0.1),
+    amber: std(oklch(0.7669, 0.1570, 71.7), 0.4),
+    blackSteel: std(oklch(0.2605, 0.0058, 271.2), 0.55, 0.35),
+    epson: std(oklch(0.8737, 0.0130, 86.8), 0.45, 0.1),
+    panelGrey: std(oklch(0.4376, 0.0091, 260.7), 0.55, 0.3),
+    pcbLight: std(oklch(0.6936, 0.1021, 147.9), 0.5),
+    frameTeal: std(oklch(0.6835, 0.0656, 181.6), 0.4, 0.45),
+    frameBlue: std(oklch(0.6309, 0.1063, 246.4), 0.4, 0.45),
+    deckBlue: std(oklch(0.6535, 0.1420, 260.2), 0.55, 0.05),
+    pink: std(oklch(0.7824, 0.0746, 339.1), 0.5, 0.1),
+    olive: std(oklch(0.7276, 0.0656, 117.8), 0.6, 0.05),
+    tan: std(oklch(0.7500, 0.0562, 68.6), 0.6, 0.02),
+    feederGreen: std(oklch(0.7097, 0.0631, 160.0), 0.45, 0.2),
+    frameDark: std(oklch(0.4193, 0.0092, 260.7), 0.45, 0.45),
+    deckPurple: std(oklch(0.6417, 0.0807, 281.4), 0.55, 0.05),
+    tealDisc: std(oklch(0.6680, 0.0861, 183.5), 0.45, 0.1),
+    maroon: std(oklch(0.4021, 0.1210, 4.5), 0.55, 0.1),
+    hopperGreen: std(oklch(0.6198, 0.1906, 143.2), 0.5, 0.05),
+    mint: std(oklch(0.8310, 0.0668, 165.1), 0.55, 0.05),
+    white: std(oklch(0.9600, 0.0053, 106.5), 0.5, 0.05),
     glass: new THREE.MeshStandardMaterial({
-      color: 0xdbe6ef,
+      color: oklch(0.9193, 0.0170, 242.4),
       transparent: true,
       opacity: 0.14,
       roughness: 0.05,
@@ -526,7 +527,7 @@ export function createBowlFeeder(
   phase = 0,
   body: THREE.Material = m.robotGrey,
   outlet = true,
-  wallColor = 0xb4bac2,
+  wallColor = oklch(0.7866, 0.0132, 255.5),
 ) {
   const root = new THREE.Group();
   root.add(cylinder(radius * 0.7, radius * 0.75, 0.14, body, 0, 0.07, 0));
@@ -535,7 +536,7 @@ export function createBowlFeeder(
   root.add(bowl);
   const wall = new THREE.Mesh(
     new THREE.CylinderGeometry(radius, radius * 0.78, 0.07, 48, 1, true),
-    new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.3, metalness: wallColor === 0xb4bac2 ? 0.7 : 0.2, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.3, metalness: wallColor === oklch(0.7866, 0.0132, 255.5) ? 0.7 : 0.2, side: THREE.DoubleSide }),
   );
   wall.position.y = 0.035;
   bowl.add(wall);

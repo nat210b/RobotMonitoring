@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MachineVideo } from "@/app/lib/machineVideos";
+import type { SectionImage } from "@/app/lib/sectionImages";
+import type { PanoramaLink, SectionPanorama } from "@/app/lib/sectionPanoramas";
 import type { Robot } from "@/app/lib/robots";
 import type { LampColor } from "../machine/parts";
 import type { RobotStatusLogEntry } from "@/app/lib/robotStatus";
@@ -13,6 +15,8 @@ import { GearIcon, SettingsPanel } from "../settings/SettingsPanel";
 import { useSettings } from "../settings/useSettings";
 import { markAppReady } from "../signature/CpaiSplash";
 import { MachineOverview } from "./MachineOverview";
+import { PanoramaViewer } from "./PanoramaViewer";
+import { pointLabel, sectionPanoramaSrc } from "@/app/lib/sectionPanoramas";
 import { RobotStatusLog } from "../robot/RobotStatusLog";
 import { RobotSidebar } from "../robot/RobotSidebar";
 import { SectionSidebar } from "../robot/SectionSidebar";
@@ -75,9 +79,13 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
   // Machine picked from the section's list: the camera zooms in on it, without opening the edit side bar
   // (that opens only for a machine clicked in the 3D room). Cleared whenever the section changes.
   const [focusMachineId, setFocusMachineId] = useState<string | null>(null);
+  // The 360° viewer: open while true, showing the zoomed section's 360° video. Jumping to another section via its
+  // hotspots keeps it open (selectZone is called with a section id, never null, from that path).
+  const [panoramaOpen, setPanoramaOpen] = useState(false);
   const selectZone = useCallback((id: string | null) => {
     setFocusZoneId(id);
     setFocusMachineId(null);
+    if (!id) setPanoramaOpen(false); // zooming back out to the whole room also leaves the 360° view
   }, []);
   // A section picked in the 3D room (its floor or name): a selected machine of another section is let go, so the
   // edit side bar and the selection outline don't stay on a machine outside the section now in view.
@@ -103,15 +111,16 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
   );
   useEffect(() => {
     if (!focusZoneId) return;
-    // Escape steps back out: from the machine to its section, then to the whole room.
+    // Escape steps back out: from the 360° view to the section, from the machine to its section, then to the whole room.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (focusMachineId) setFocusMachineId(null);
+      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (panoramaOpen) setPanoramaOpen(false);
+      else if (focusMachineId) setFocusMachineId(null);
       else selectZone(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focusZoneId, focusMachineId, selectZone]);
+  }, [focusZoneId, focusMachineId, panoramaOpen, selectZone]);
   // No native drag of page content (images such as the log cards' machine pictures, links). Nothing here is
   // meant to be dragged, and a drag whose source re-renders or moves away mid-drag (log cards slide as new
   // logs arrive) can leave the browser stuck in drag mode: the page keeps animating but ignores every click
@@ -349,6 +358,44 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
       active = false;
     };
   }, []);
+
+  // Uploaded part images, grouped by section in production step order. A failed load just means no images are shown.
+  const [images, setImages] = useState<Map<string, SectionImage[]>>(new Map());
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/section-images", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : { images: [] }))
+      .then((data: { images?: SectionImage[] }) => {
+        if (!active) return;
+        const grouped = new Map<string, SectionImage[]>();
+        for (const img of data.images ?? []) grouped.set(img.sectionId, [...(grouped.get(img.sectionId) ?? []), img]);
+        setImages(grouped);
+      })
+      .catch(() => { });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Uploaded 360° points, grouped by section (#1 first) — a wide section can have several. A failed
+  // load just means no panoramas are shown.
+  const [panoramas, setPanoramas] = useState<Map<string, SectionPanorama[]>>(new Map());
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/section-panoramas", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : { panoramas: [] }))
+      .then((data: { panoramas?: SectionPanorama[] }) => {
+        if (!active) return;
+        const grouped = new Map<string, SectionPanorama[]>();
+        for (const p of data.panoramas ?? []) grouped.set(p.sectionId, [...(grouped.get(p.sectionId) ?? []), p]);
+        for (const list of grouped.values()) list.sort((a, b) => a.order - b.order);
+        setPanoramas(grouped);
+      })
+      .catch(() => { });
+    return () => {
+      active = false;
+    };
+  }, []);
   // Stack-light colour of each machine: green when its robot is powered on, red when off.
   const power = useMemo(() => Object.fromEntries([...robots].map(([id, r]) => [id, r.robotPower])), [robots]);
   // Stack-light lamp per machine: red when off, yellow when it needs maintenance, otherwise green.
@@ -419,13 +466,11 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     if (!hourWindow) return { subject };
     return { subject, labels: hourWindow.labels, ...countPerHour(listedLogs.filter((log) => robotIds.has(log.robot_id)), hourWindow) };
   }, [focusZone, focusMachineId, robots, listedLogs, hourWindow]);
-  // Today's PASS / FAIL of each machine of the zoomed section, for the yield % in its list.
-  const sectionMachineCounts = useMemo(() => {
-    if (!focusZone) return undefined;
+  // Today's PASS / FAIL of each machine, for the yield % in the room's machine table and the section's list.
+  const machineCounts = useMemo(() => {
     const machineOfRobot = new Map<string, string>();
-    for (const id of focusZone.machineIds) {
-      const robotID = robots.get(id)?.robotID;
-      if (robotID) machineOfRobot.set(robotID, id);
+    for (const [id, robot] of robots) {
+      if (robot.robotID) machineOfRobot.set(robot.robotID, id);
     }
     const out: Record<string, { pass: number; fail: number }> = {};
     for (const log of listedLogs) {
@@ -436,7 +481,7 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
       else if (log.status === "FAIL") counts.fail++;
     }
     return out;
-  }, [focusZone, robots, listedLogs]);
+  }, [robots, listedLogs]);
 
   // Floating labels. A machine that is off gets a red power icon; a section with a machine that is off
   // or failing gets a yellow warning icon. Each machine also shows its status, and each section its name,
@@ -460,7 +505,7 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
       if (settings.showSectionNames) {
         // A section with a problem wears the warning yellow instead of its own colour.
         items.push(
-          <Badge key="name" solid square color={problem ? "#ffc21a" : s.color} ink={problem ? "#000" : s.ink} className="whitespace-nowrap">
+          <Badge key="name" solid square color={problem ? "oklch(84.64% 0.169 84.9)" : s.color} ink={problem ? "oklch(0% 0 0)" : s.ink} className="whitespace-nowrap">
             {s.label}
           </Badge>,
         );
@@ -485,6 +530,56 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     },
     [focusType],
   );
+  const onImagesChange = useCallback((sectionId: string, list: SectionImage[]) => {
+    setImages((prev) => {
+      const next = new Map(prev);
+      if (list.length) next.set(sectionId, list);
+      else next.delete(sectionId);
+      return next;
+    });
+  }, []);
+  const onPanoramaPointsChange = useCallback((sectionId: string, points: SectionPanorama[]) => {
+    setPanoramas((prev) => {
+      const next = new Map(prev);
+      if (points.length) next.set(sectionId, points);
+      else next.delete(sectionId);
+      return next;
+    });
+  }, []);
+  // Opens the 360° viewer at a section's point (or its first point when none is given).
+  const [panoramaInitialPointId, setPanoramaInitialPointId] = useState<string | undefined>(undefined);
+  const onViewPanorama = useCallback((pointId?: string) => {
+    setPanoramaInitialPointId(pointId);
+    setPanoramaOpen(true);
+  }, []);
+  // Hotspot rows for the 360° viewer: every section, in floor-plan order, with its uploaded points (if any).
+  const panoramaHotspots = useMemo(
+    () =>
+      ROOM_SECTIONS.map((s) => ({
+        id: s.id,
+        label: s.label,
+        color: s.color,
+        ink: s.ink,
+        points: (panoramas.get(s.id) ?? []).map((p, i) => ({ pointId: p.pointId, label: pointLabel(i), src: sectionPanoramaSrc(p), links: p.links })),
+      })),
+    [panoramas],
+  );
+  // A hotspot was added or removed inside the 360° viewer: update locally, then persist it (best-effort —
+  // a failed save just means a reload would show the hotspot missing again, nothing else breaks).
+  const onLinksChange = useCallback((sectionId: string, pointId: string, links: PanoramaLink[]) => {
+    setPanoramas((prev) => {
+      const list = prev.get(sectionId);
+      if (!list) return prev;
+      const next = new Map(prev);
+      next.set(sectionId, list.map((p) => (p.pointId === pointId ? { ...p, links } : p)));
+      return next;
+    });
+    fetch(`/api/v1/section-panoramas/${encodeURIComponent(sectionId)}/${encodeURIComponent(pointId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ links }),
+    }).catch(() => {});
+  }, []);
 
 
 
@@ -495,13 +590,25 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
       <Room fill className="absolute inset-0" idleRotateMs={IDLE_ROTATE_MS} onSelect={selectInRoom} selectedId={selectedId ?? focusMachineId} badges={badges} showZones={settings.showHighlight} view={view} lockRotation={!presentation} lamps={lamps} zoneAlerts={problemSections} focusZoneId={focusZoneId} focusMachineId={focusMachineId} onZoneSelect={selectZoneInRoom} />
       {/* Overview (chart + ON / OFF table) down the left edge; the robot side bar takes its place while a machine is selected. */}
       {!selectedId && !focusZone && <MachineOverview className="absolute top-3 bottom-3 left-3 z-10 hidden w-[27rem] max-w-[calc(100%-1.5rem)] md:flex" onSelect={setSelectedId} power={power} robots={robots} passCount={passCount} failCount={failCount} sectionCounts={sectionCounts} hourly={hourly} />}
-      {/* Status log down the right edge (md up), above the controls row; the settings drawer covers it. */}
-      <div className="pointer-events-none absolute top-3 right-3 bottom-14 z-10 hidden w-[37rem] max-w-[calc(100%-1.5rem)] flex-col items-end md:flex">
+      {/* Status log down the right edge (md up), above the controls row; the settings drawer covers it.
+          Hidden (slid off) while the 360° viewer is open, since it takes the whole area. */}
+      <div
+        className={cn(
+          "pointer-events-none absolute top-3 right-3 bottom-14 z-10 hidden w-[37rem] max-w-[calc(100%-1.5rem)] flex-col items-end transition-[translate,opacity] duration-(--duration-slow) ease-ui motion-reduce:transition-none md:flex",
+          panoramaOpen ? "translate-x-full opacity-0" : "translate-x-0 opacity-100",
+        )}
+      >
         <RobotStatusLog logs={listedLogs} className="min-h-0 w-full flex-1" robots={robots} machineNumbers={machineNumbers} selectedId={selectedId} onSelect={setSelectedId} />
       </div>
-      {/* Bottom right, under the status log: Generate logs (main route only), the camera view (iso / top-down with
-          rotation locked, or free orbit) and the Settings button. */}
-      <div className="absolute right-3 bottom-3 z-10 flex items-center gap-2">
+      {/* Bottom right, under the status log: Generate logs (main route only), the camera view (iso / bird's-eye with
+          rotation locked, or free orbit) and the Settings button. Hidden while the 360° viewer is open (it has its
+          own exit button and hotspot row in that same corner / across the bottom). */}
+      <div
+        className={cn(
+          "absolute right-3 bottom-3 z-10 flex items-center gap-2 transition-[translate,opacity] duration-(--duration-slow) ease-ui motion-reduce:transition-none",
+          panoramaOpen ? "pointer-events-none translate-y-full opacity-0" : "translate-y-0 opacity-100",
+        )}
+      >
         {!presentation && (
           <Button variant="secondary" size="sm" className={CONTROL_BUTTON} aria-haspopup="dialog" onClick={() => setLogFormOpen(true)}>
             Generate logs
@@ -546,23 +653,45 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
       )}
       {/* Side bar floats over the room while a machine is selected: across the top on small
           screens, down the left edge from md up. A tall form scrolls inside it. */}
-      {/* Zoomed into a section (and no machine picked): its name and video take the overview's place. */}
+      {/* Zoomed into a section (and no machine picked): its name and video take the overview's place.
+          Slid off (not unmounted, so its state survives) while the 360° viewer covers the room. */}
       {!selectedId && focusZone && (
         <SectionSidebar
           key={focusZone.id} // a fresh side bar (and order editor) per section
           readOnly={presentation}
           order={focusOrder}
           yieldChart={sectionYield}
-          machineCounts={sectionMachineCounts}
+          machineCounts={machineCounts}
           onOrderSaved={(machineIds) => onSectionOrderSaved(focusZone.id, machineIds)}
-          className="absolute inset-x-0 top-0 z-10 max-h-[60%] shadow-lg md:inset-x-auto md:bottom-0 md:left-0 md:max-h-none"
+          className={cn(
+            "absolute inset-x-0 top-0 z-10 max-h-[60%] shadow-lg transition-[translate,opacity] duration-(--duration-slow) ease-ui motion-reduce:transition-none md:inset-x-auto md:bottom-0 md:left-0 md:max-h-none md:w-[27rem]", // as wide as the room overview it replaces
+            panoramaOpen ? "pointer-events-none -translate-y-full opacity-0 md:translate-x-[-110%] md:translate-y-0" : "translate-x-0 translate-y-0 opacity-100",
+          )}
           section={focusZone}
           robots={robots}
           activeId={focusMachineId}
           onSelect={(id) => setFocusMachineId((current) => (current === id ? null : id))}
           video={focusType ? videos.get(focusType) : undefined}
           onVideoChange={onVideoChange}
+          images={images.get(focusZone.id) ?? []}
+          onImagesChange={(list) => onImagesChange(focusZone.id, list)}
+          panoramaPoints={panoramas.get(focusZone.id) ?? []}
+          onPanoramaPointsChange={(points) => onPanoramaPointsChange(focusZone.id, points)}
+          onViewPanorama={onViewPanorama}
           onClose={() => selectZone(null)}
+        />
+      )}
+      {/* 360° "Street View" of the zoomed section: takes over the whole room area; the side bars above slide
+          out of the way instead of unmounting, so their state (order editor, scroll position) is kept. */}
+      {panoramaOpen && focusZone && (
+        <PanoramaViewer
+          sections={panoramaHotspots}
+          activeSectionId={focusZone.id}
+          initialPointId={panoramaInitialPointId}
+          onJumpToSection={selectZone}
+          onLinksChange={onLinksChange}
+          onClose={() => setPanoramaOpen(false)}
+          readOnly={presentation}
         />
       )}
       {selectedId && (

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { box, cylinder, createMaterials, type MachineParts } from "../machine/parts";
 import { ROOM } from "./floorPlan";
+import { oklch } from "@/app/lib/color";
 
 /** The last run goes down the middle of the aisle between the two PAD ELASTOMER rows (z 3.98 and 6.95). */
 const AISLE_Z = 5.465;
@@ -56,8 +57,8 @@ const smooth = (f: number) => {
 /** Open-top transport robot (AGV). Built facing local +x, origin on the floor under its centre. */
 export function createAgv() {
   const m = createMaterials();
-  const body = new THREE.MeshStandardMaterial({ color: 0x9da2a8, roughness: 0.55, metalness: 0.15 });
-  const chassis = new THREE.MeshStandardMaterial({ color: 0x33363b, roughness: 0.6, metalness: 0.25 });
+  const body = new THREE.MeshStandardMaterial({ color: oklch(0.7100, 0.0104, 252.8), roughness: 0.55, metalness: 0.15 });
+  const chassis = new THREE.MeshStandardMaterial({ color: oklch(0.3319, 0.0097, 260.7), roughness: 0.6, metalness: 0.25 });
   const g = new THREE.Group();
 
   g.add(box(1.0, 0.12, 0.62, chassis, 0, 0.11, 0));
@@ -121,7 +122,7 @@ function createGuideTape(curve: THREE.CurvePath<THREE.Vector3>) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geo.setIndex(index);
-  const mat = new THREE.MeshBasicMaterial({ color: 0xff8c1a, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 });
+  const mat = new THREE.MeshBasicMaterial({ color: oklch(0.7511, 0.1758, 56.8), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 });
   return new THREE.Mesh(geo, mat);
 }
 

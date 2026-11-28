@@ -14,6 +14,7 @@ import {
   type RobotMotion,
   type Materials,
 } from "../parts";
+import { oklch } from "@/app/lib/color";
 
 /**
  * PAD ELASTOMER ASSEMBLY station, modelled from the drawings in
@@ -73,7 +74,7 @@ function createVisionStation(m: Materials, w: number, d: number, frameHeight: nu
 function createFeedCone(m: Materials, base: { x: number; z: number }, tip: { x: number; z: number }, radius: number, y: number) {
   const length = Math.hypot(tip.x - base.x, tip.z - base.z);
   const g = new THREE.Group();
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, length, 32, 1, true), new THREE.MeshStandardMaterial({ color: 0xb8bed6, roughness: 0.35, metalness: 0.5, side: THREE.DoubleSide }));
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, length, 32, 1, true), new THREE.MeshStandardMaterial({ color: oklch(0.8044, 0.0345, 274.5), roughness: 0.35, metalness: 0.5, side: THREE.DoubleSide }));
   cone.rotation.x = Math.PI / 2; // tip toward +z
   g.add(cone);
   g.position.set((base.x + tip.x) / 2, y, (base.z + tip.z) / 2);

@@ -1,12 +1,20 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Badge, BarChart, Button, MiddleTruncate, Sidebar, SidebarItem, cn } from "../ui";
+import { Badge, BarChart, Button, MiddleTruncate, Sidebar, SidebarItem, SortableList, cn } from "../ui";
 import { ROOM_LAYOUT, type RoomSection } from "../room/floorPlan";
 import type { MachineVideo } from "@/app/lib/machineVideos";
+import type { SectionImage } from "@/app/lib/sectionImages";
+import type { SectionPanorama } from "@/app/lib/sectionPanoramas";
 import type { Robot } from "@/app/lib/robots";
 import { putSectionOrder } from "@/app/lib/sectionOrder";
+import { formatCount } from "@/app/lib/formatCount";
 import { MachineVideoPanel } from "./MachineVideoPanel";
+import { SectionImagePanel } from "./SectionImagePanel";
+import { SectionPanoramaPanel } from "./SectionPanoramaPanel";
+
+/** The 360° video panel is hidden for now; set to true to bring it (and the way into the 360° viewer) back. */
+const SHOW_360_PANEL = false;
 
 /** PASS / FAIL inspections per hour of the work day for the chart under the video. */
 export type YieldChartData = {
@@ -31,6 +39,14 @@ export interface SectionSidebarProps {
   /** Uploaded video of this section's machine type, if any. */
   video?: MachineVideo;
   onVideoChange: (video: MachineVideo | null) => void;
+  /** Uploaded part images of this section, one per production step, in order. */
+  images: SectionImage[];
+  onImagesChange: (images: SectionImage[]) => void;
+  /** The section's uploaded 360° points, in order (#1 first); a wide section can have several. */
+  panoramaPoints: SectionPanorama[];
+  onPanoramaPointsChange: (points: SectionPanorama[]) => void;
+  /** Opens the full 360° viewer, starting at the given point (or the section's first when omitted). */
+  onViewPanorama: (pointId?: string) => void;
   onClose: () => void;
   /** Robot records keyed by machine id: each machine of the section is listed with its robot and power. */
   robots: Map<string, Robot>;
@@ -119,22 +135,14 @@ function YieldChart({ data }: { data: YieldChartData }) {
 /**
  * Left side bar shown while a section is zoomed in: its name, the video of its machines, and its machines in
  * order (#1, #2, ...). Each section holds one machine type, and a video is stored per machine type, so the
- * section's video is its type's. "Edit order" moves machines up and down and saves the order to the database.
+ * section's video is its type's. "Edit order" moves machines by dragging and saves the order to the database.
  */
-export function SectionSidebar({ section, yieldChart, machineCounts, order, onOrderSaved, video, onVideoChange, onClose, robots, onSelect, activeId, className, readOnly }: SectionSidebarProps) {
+export function SectionSidebar({ section, yieldChart, machineCounts, order, onOrderSaved, video, onVideoChange, images, onImagesChange, panoramaPoints, onPanoramaPointsChange, onViewPanorama, onClose, robots, onSelect, activeId, className, readOnly }: SectionSidebarProps) {
   const type = ROOM_LAYOUT.find((m) => m.id === section.machineIds[0])?.type;
   // Order being edited; null when not editing.
   const [draft, setDraft] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const move = (index: number, by: -1 | 1) =>
-    setDraft((list) => {
-      if (!list) return list;
-      const next = [...list];
-      [next[index], next[index + by]] = [next[index + by], next[index]];
-      return next;
-    });
 
   const save = async () => {
     if (!draft) return;
@@ -171,7 +179,15 @@ export function SectionSidebar({ section, yieldChart, machineCounts, order, onOr
         </Button>
       }
     >
-      {type && <MachineVideoPanel type={type} video={video} onChange={onVideoChange} readOnly={readOnly} />}
+      {type && <MachineVideoPanel type={type} sectionLabel={section.label} video={video} onChange={onVideoChange} readOnly={readOnly} />}
+      <div className="mt-5">
+        <SectionImagePanel sectionId={section.id} sectionLabel={section.label} images={images} onChange={onImagesChange} readOnly={readOnly} />
+      </div>
+      {SHOW_360_PANEL && (
+        <div className="mt-5">
+          <SectionPanoramaPanel sectionId={section.id} points={panoramaPoints} onChange={onPanoramaPointsChange} onView={onViewPanorama} readOnly={readOnly} />
+        </div>
+      )}
       {yieldChart && <YieldChart data={yieldChart} />}
       <section className="mt-5 flex flex-col gap-1">
         <div className="flex items-center justify-between gap-2">
@@ -185,21 +201,20 @@ export function SectionSidebar({ section, yieldChart, machineCounts, order, onOr
 
         {draft ? (
           <>
-            <ol className="flex flex-col gap-1">
-              {draft.map((id, index) => (
-                <li key={id} className="flex items-center gap-2 rounded-control bg-surface-3/60 py-1 pr-1 pl-3">
-                  <span className="min-w-0 flex-1 text-sm font-medium">
-                    <MachineLabel n={index + 1} machineId={id} robot={robots.get(id)} />
-                  </span>
-                  <Button variant="ghost" size="sm" className="px-2" disabled={index === 0 || saving} onClick={() => move(index, -1)} aria-label={`Move ${id} up`}>
-                    ↑
-                  </Button>
-                  <Button variant="ghost" size="sm" className="px-2" disabled={index === draft.length - 1 || saving} onClick={() => move(index, 1)} aria-label={`Move ${id} down`}>
-                    ↓
-                  </Button>
-                </li>
-              ))}
-            </ol>
+            <p className="text-xs text-muted">Drag a machine to move it.</p>
+            <SortableList
+              items={draft}
+              getKey={(id) => id}
+              getLabel={(id) => id}
+              onReorder={setDraft}
+              disabled={saving}
+              itemClassName="rounded-control bg-surface-3/60 py-2 pr-3 pl-2"
+              renderItem={(id, index) => (
+                <span className="min-w-0 flex-1 text-sm font-medium">
+                  <MachineLabel n={index + 1} machineId={id} robot={robots.get(id)} />
+                </span>
+              )}
+            />
             {error && (
               <p role="alert" className="text-xs text-danger">
                 {error}
@@ -215,24 +230,46 @@ export function SectionSidebar({ section, yieldChart, machineCounts, order, onOr
             </div>
           </>
         ) : (
-          order.map((id, index) => {
-            const robot = robots.get(id);
-            const on = robot?.robotPower === true;
-            return (
-              <SidebarItem
-                key={id}
-                label={<MachineLabel n={index + 1} machineId={id} robot={robot} />}
-                active={activeId === id}
-                onClick={() => onSelect(id)}
-                trailing={
-                  <span className="flex items-center gap-2">
-                    <Badge tone={on ? "brand" : "danger"}>{on ? "ON" : "OFF"}</Badge>
-                    <YieldPercent counts={machineCounts?.[id]} />
-                  </span>
-                }
-              />
-            );
-          })
+          <>
+            {/* Column headings, padded like SidebarItem (px-3) and sized like its trailing slots so they line up. */}
+            <div className="flex items-center justify-between gap-3 px-3 text-[10px] tracking-wider text-muted" aria-hidden>
+              <span>MACHINE</span>
+              <span className="flex items-center gap-2">
+                <span className="w-10 text-center">STATUS</span>
+                <span className="w-28 text-right">
+                  <span className="text-success-light">PASS</span> / <span className="text-danger">FAIL</span>
+                </span>
+                <span className="w-9 text-right">YIELD</span>
+              </span>
+            </div>
+            {order.map((id, index) => {
+              const robot = robots.get(id);
+              const on = robot?.robotPower === true;
+              const counts = machineCounts?.[id];
+              return (
+                <SidebarItem
+                  key={id}
+                  label={<MachineLabel n={index + 1} machineId={id} robot={robot} />}
+                  active={activeId === id}
+                  onClick={() => onSelect(id)}
+                  trailing={
+                    <span className="flex items-center gap-2">
+                      <span className="flex w-10 justify-center">
+                        <Badge tone={on ? "brand" : "danger"}>{on ? "ON" : "OFF"}</Badge>
+                      </span>
+                      {/* PASS / FAIL in one column; w-28 fits a busy day's full pair ("123,456 / 12,345"). */}
+                      <span className="w-28 text-right text-xs font-semibold whitespace-nowrap tabular-nums">
+                        <span className="text-success-light">{formatCount(counts?.pass ?? 0)}</span>
+                        <span className="text-muted"> / </span>
+                        <span className="text-danger">{formatCount(counts?.fail ?? 0)}</span>
+                      </span>
+                      <YieldPercent counts={counts} />
+                    </span>
+                  }
+                />
+              );
+            })}
+          </>
         )}
       </section>
     </Sidebar>

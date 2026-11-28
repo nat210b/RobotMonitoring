@@ -1,3 +1,5 @@
+import { cn } from "../ui";
+
 /** YouTube watch / share / embed link → embed URL, or null for any other link. */
 function youtubeEmbed(url: string): string | null {
   try {
@@ -13,10 +15,10 @@ function youtubeEmbed(url: string): string | null {
 }
 
 /** Video of a machine working: a YouTube embed, or a playable file link (looping, muted autoplay). */
-export function RobotVideo({ url, title }: { url: string; title: string }) {
+export function RobotVideo({ url, title, className }: { url: string; title: string; className?: string }) {
   const embed = youtubeEmbed(url);
   return (
-    <div className="overflow-hidden border border-border bg-black">
+    <div className={cn("overflow-hidden border border-border bg-black", className)}>
       {embed ? (
         <iframe src={embed} title={title} className="aspect-video w-full" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
       ) : (

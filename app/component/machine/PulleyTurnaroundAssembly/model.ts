@@ -15,6 +15,7 @@ import {
   type RobotMotion,
   type Materials,
 } from "../parts";
+import { oklch } from "@/app/lib/color";
 
 /**
  * PULLEY TURNAROUND ASSEMBLY cell, modelled from the drawings in
@@ -161,7 +162,7 @@ function createHopper(m: Materials, colTop: number) {
   // Funnel (open square frustum) and its floor
   const funnel = new THREE.Mesh(
     new THREE.CylinderGeometry((side / 2) * Math.SQRT2, (neck / 2) * Math.SQRT2, funnelTop - neckTop, 4, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0x23a127, roughness: 0.5, metalness: 0.05, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: oklch(0.6198, 0.1906, 143.2), roughness: 0.5, metalness: 0.05, side: THREE.DoubleSide }),
   );
   funnel.rotation.y = Math.PI / 4;
   funnel.position.y = (funnelTop + neckTop) / 2;

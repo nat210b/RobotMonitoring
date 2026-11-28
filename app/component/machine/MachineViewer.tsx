@@ -6,6 +6,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
+import { oklch, oklchCss } from "@/app/lib/color";
 import type { LampColor, MachineParts } from "./parts";
 
 type MachineViewerProps = {
@@ -17,7 +18,7 @@ type MachineViewerProps = {
   autoRotate?: boolean;
   /**
    * Screen saver: after this many ms with no input anywhere on the page (pointer, wheel, keys), the camera
-   * slowly orbits until the next input. Unset or 0 = off.
+   * slowly orbits until the next input; in the "iso" view it then flies back to the default pose. Unset or 0 = off.
    */
   idleRotateMs?: number;
   /** Height of the 3D view in px, or "fill" to take the parent's full width and height. */
@@ -54,7 +55,7 @@ type MachineViewerProps = {
   showZones?: boolean;
   /**
    * Camera mode: "free" orbits as the user drags; "iso" and "top" fly to the isometric (the
-   * cameraDirection) or the top-down view and lock rotation (zoom and pan still work).
+   * cameraDirection) or the tilted bird's-eye view and lock rotation (zoom and pan still work).
    */
   view?: "iso" | "top" | "free";
   /** Lock rotation in the "iso" and "top" views (default). Off: those views only set the starting pose and dragging still orbits. */
@@ -76,17 +77,19 @@ type MachineViewerProps = {
 };
 
 /** Outline of the selected machine's floor fill: black, which stands out on the room's light floor in either theme. */
-const SELECTED_FRAME_COLOR = 0x000000;
+const SELECTED_FRAME_COLOR = oklch(0, 0, 0);
 /** Its line width in CSS px, the same at any zoom. */
 const SELECTED_FRAME_WIDTH = 3;
+// A hex string, not a literal `oklch(...)` CSS value: this feeds the same zone materials as the floor-plan
+// colors, which three.js's `Color.set`/`setStyle` can't parse directly — see app/lib/color.ts.
 /** Floor highlight colour of a zone that has a problem. */
-const ZONE_ALERT_COLOR = "#ffc21a";
+const ZONE_ALERT_COLOR = oklchCss(0.8464, 0.1693, 84.9);
 /** Floor tint opacity of a zone, and the darker value while the pointer is over it. */
 const ZONE_OPACITY = 0.22;
 const ZONE_HOVER_OPACITY = 0.5;
 /** Floor tint opacity of the selected (zoomed-in) zone: darker than hover. */
 const ZONE_SELECTED_OPACITY = 0.7;
-const LAMP_GLOW = { green: 0x2fe06b, amber: 0xffb020, red: 0xff3b30 } as const;
+const LAMP_GLOW = { green: oklch(0.7967, 0.2107, 149.1), amber: oklch(0.8131, 0.165, 75), red: oklch(0.6542, 0.2321, 28.7) } as const;
 
 /** Lights or darkens the tagged stack-light lamps (see markLamp) of every machine in the scene. */
 function applyLamps(scene: THREE.Object3D, lamps: Record<string, LampColor | undefined>) {
@@ -113,11 +116,13 @@ function applyLamps(scene: THREE.Object3D, lamps: Record<string, LampColor | und
 /** Pointer travel (px) above which a press counts as a drag, not a click. */
 const DEFAULT_CAMERA_DIRECTION = [1, 1.414, 1.5] as const;
 const NO_SHIFT = [0, 0] as const;
+/** Tilt of the "top" bird's-eye view, in degrees away from straight down. */
+const TOP_TILT_DEG = 26;
 const CLICK_TOLERANCE = 5;
 /** Same for a finger or pen: a tap on a touch screen drifts much more than a mouse click. */
 const TAP_TOLERANCE = 20;
-/** The room floor (0xeceef1) in a darker shade, for the hovered / selected machine. */
-const SELECTION_COLOR = 0xb4b9c1;
+/** The room floor (oklch(94.84% 0.005 258.3)) in a darker shade, for the hovered / selected machine. */
+const SELECTION_COLOR = oklch(0.7842, 0.0126, 259.8);
 
 export default function MachineViewer({
   create,
@@ -256,18 +261,12 @@ export default function MachineViewer({
     const stopAutoRotate = () => (controls.autoRotate = false);
     controls.addEventListener("start", stopAutoRotate);
 
-    // Screen saver (idleRotateMs): any input on the page resets the idle clock and stops the idle orbit.
-    let lastInput = performance.now();
-    let idleSpinning = false;
-    const onInput = () => (lastInput = performance.now());
-    const inputEvents = ["pointerdown", "pointermove", "wheel", "keydown"] as const;
-    inputEvents.forEach((type) => window.addEventListener(type, onInput, { passive: true }));
-
-    // Camera presets: fly to the iso / top-down pose, lock rotation there; "free" gives rotation back.
+    // Camera presets: fly to the iso / bird's-eye pose, lock rotation there; "free" gives rotation back.
     const isoDir = new THREE.Vector3(...cameraDirection).normalize();
-    const topDir = new THREE.Vector3(0, 1, 0.0001).normalize();
+    const topTilt = THREE.MathUtils.degToRad(TOP_TILT_DEG);
+    const topDir = new THREE.Vector3(0, Math.cos(topTilt), Math.sin(topTilt));
     // The flight orbits the model (angle, tilt and distance eased together) rather than sliding in a
-    // straight line, which would cut through the room and whip round near the top-down pose.
+    // straight line, which would cut through the room and whip round near the overhead pose.
     let fly: { from: THREE.Spherical; to: THREE.Spherical; fromTarget: THREE.Vector3; toTarget: THREE.Vector3; start: number } | null = null;
     const FLY_MS = 1000;
     const flyPos = new THREE.Spherical();
@@ -310,8 +309,28 @@ export default function MachineViewer({
       }
     };
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xaeb6c0, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    // Screen saver (idleRotateMs): any input on the page resets the idle clock and stops the idle orbit.
+    // In the "iso" view, when the user comes back from the orbit the camera flies to the default isometric pose
+    // (keeping the focused zone / machine). "free" and "top" stay where the orbit stopped.
+    let lastInput = performance.now();
+    let idleSpinning = false;
+    const onInput = () => {
+      lastInput = performance.now();
+      if (!idleSpinning) return;
+      idleSpinning = false;
+      controls.autoRotate = false;
+      if (viewRef.current !== "iso") return;
+      // Use up the orbit's damping momentum now, or it would carry the camera past the default pose.
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = true;
+      applyView("iso");
+    };
+    const inputEvents = ["pointerdown", "pointermove", "wheel", "keydown"] as const;
+    inputEvents.forEach((type) => window.addEventListener(type, onInput, { passive: true }));
+
+    scene.add(new THREE.HemisphereLight(oklch(1, 0, 0), oklch(0.7731, 0.0168, 253.9), 1.6));
+    const sun = new THREE.DirectionalLight(oklch(1, 0, 0), 1.6);
     sun.position.set(center.x + radius * 2, radius * 4, center.z + radius * 3);
     sun.target.position.copy(center);
     scene.add(sun, sun.target);

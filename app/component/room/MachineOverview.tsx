@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import type { Robot } from "@/app/lib/robots";
 import { Badge, BarChart, DataTable, DonutChart, MiddleTruncate, StatCard, cn, type Column } from "../ui";
 import { ROOM_LAYOUT, ROOM_SECTIONS } from "./floorPlan";
+import { formatCount } from "@/app/lib/formatCount";
 
 type MachinePower = "ON" | "OFF";
 type Row = { id: string; /** Robot name, or the machine id when it has none. */ name: string; section: string; power: MachinePower };
@@ -84,8 +85,8 @@ export function MachineOverview({ onSelect, power, robots, passCount, failCount,
             <b className="text-lg">{passCount + failCount > 0 ? `${Math.round((passCount / (passCount + failCount)) * 100)}%` : "—"}</b>
           </DonutChart>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <StatCard label="Pass" value={passCount} tone="success" />
-            <StatCard label="Fail" value={failCount} tone="danger" />
+            <StatCard label="Pass" value={formatCount(passCount)} tone="success" />
+            <StatCard label="Fail" value={formatCount(failCount)} tone="danger" />
           </div>
         </div>
       )}
@@ -108,16 +109,39 @@ export function MachineOverview({ onSelect, power, robots, passCount, failCount,
       )}
 
       {sectionCounts && (
-        <ul aria-label="PASS / FAIL per section" className="space-y-1 text-xs">
-          {sections.map((s) => (
-            <li key={s.id} className="flex items-center gap-2">
-              <span className="size-2.5 shrink-0 rounded-full" style={{ background: s.color }} />
-              <span className="min-w-0 flex-1 truncate" title={s.label}>{s.label}</span>
-              <span className="w-16 text-right font-semibold text-success-light">PASS {sectionCounts[s.id]?.pass ?? 0}</span>
-              <span className="w-14 text-right font-semibold text-danger">FAIL {sectionCounts[s.id]?.fail ?? 0}</span>
-            </li>
-          ))}
-        </ul>
+        // One table, so the number columns size to the widest count and line up across every section.
+        <table aria-label="PASS / FAIL per section" className="w-full text-xs tabular-nums">
+          <thead>
+            <tr className="text-[10px] tracking-wider text-muted">
+              <th className="pb-1 text-left font-medium">SECTION</th>
+              <th className="pb-1 pl-6 text-right font-medium">PASS</th>
+              <th className="pb-1 pl-6 text-right font-medium">FAIL</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sections.map((s) => {
+              const pass = sectionCounts[s.id]?.pass ?? 0;
+              const fail = sectionCounts[s.id]?.fail ?? 0;
+              return (
+                <tr key={s.id}>
+                  {/* max-w-0 + w-full: the label takes the leftover width and truncates instead of pushing the numbers */}
+                  <td className="w-full max-w-0 py-0.5">
+                    <span className="flex items-center gap-2">
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: s.color }} />
+                      <span className="truncate" title={s.label}>{s.label}</span>
+                    </span>
+                  </td>
+                  <td className="py-0.5 pl-6 text-right font-semibold whitespace-nowrap text-success-light">
+                    {formatCount(pass)}
+                  </td>
+                  <td className="py-0.5 pl-6 text-right font-semibold whitespace-nowrap text-danger">
+                    {formatCount(fail)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       )}
 
       <DataTable columns={COLUMNS} data={rows} rowKey={(r) => r.id} pageSize={7} compact caption="Machine ON / OFF status" onRowClick={(r) => onSelect(r.id)} className="shrink-0 text-xs" />

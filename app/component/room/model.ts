@@ -11,6 +11,7 @@ import { createPillarSidePlateLeftAssembly } from "../machine/PillarSidePlateLef
 import { createPulleyTurnaroundAssembly } from "../machine/PulleyTurnaroundAssembly/model";
 import { createUpgAssembly } from "../machine/UpgAssembly/model";
 import { ROBOT_CYCLE, type MachineParts } from "../machine/parts";
+import { oklch } from "@/app/lib/color";
 
 import { createAgvRoute } from "./agv";
 import { ROOM, ROOM_LAYOUT, type MachinePlacement, type MachineType } from "./floorPlan";
@@ -81,14 +82,14 @@ function createGlassPartition(points: [number, number][], h: number) {
   const g = new THREE.Group();
   g.userData.kind = "partition";
   const glassMat = new THREE.MeshStandardMaterial({
-    color: 0xdbe6ef,
+    color: oklch(0.9193, 0.0170, 242.4),
     transparent: true,
     opacity: 0.22,
     roughness: 0.05,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0xc5cbd3, roughness: 0.35, metalness: 0.55 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: oklch(0.8398, 0.0129, 255.5), roughness: 0.35, metalness: 0.55 });
   const { glass, post, maxPanel } = PARTITION;
   const addPost = (x: number, z: number) => {
     const p = new THREE.Mesh(new THREE.BoxGeometry(post, h, post), frameMat);
@@ -133,13 +134,13 @@ function createRoomShell() {
   const SLAB = 0.45;
   const floor = new THREE.Mesh(
     new THREE.BoxGeometry(W, SLAB, D),
-    new THREE.MeshStandardMaterial({ color: 0xeceef1, roughness: 0.6 }),
+    new THREE.MeshStandardMaterial({ color: oklch(0.9484, 0.0046, 258.3), roughness: 0.6 }),
   );
   floor.position.set(cx, -0.001 - SLAB / 2, cz);
   g.add(floor);
   // Blue glow as one even line around the slab: a bright band on its side faces (no ground plate, no point
   // lights, no wide halo).
-  const NEON = 0x38bdf8;
+  const NEON = oklch(0.7535, 0.1390, 232.7);
   const glow = new THREE.Mesh(
     new THREE.BoxGeometry(W + 0.04, 0.1, D + 0.04),
     new THREE.MeshBasicMaterial({ color: NEON }),
@@ -151,14 +152,14 @@ function createRoomShell() {
   for (let z = z0; z <= z1 + 1e-6; z += tile) pts.push(x0, 0.001, z, x1, 0.001, z);
   const joints = new THREE.BufferGeometry();
   joints.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-  g.add(new THREE.LineSegments(joints, new THREE.LineBasicMaterial({ color: 0xc3c8cf })));
+  g.add(new THREE.LineSegments(joints, new THREE.LineBasicMaterial({ color: oklch(0.8310, 0.0112, 256.7) })));
   // Front and back screens of the left column: each runs from the left wall to the column
   // partition and stops there, so the three glass walls form one closed bay round the column.
   for (const z of [COLUMN_PARTITION.zFront, COLUMN_PARTITION.zBack]) g.add(createGlassPartition([[x0, z], [COLUMN_PARTITION.x, z]], H));
 
   // Back-left and back walls (translucent so the machines behind them stay visible), with
   // short returns at the front ends as in the drawing
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xc9ccd2, transparent: true, opacity: 0.35, roughness: 0.8, side: THREE.DoubleSide, depthWrite: false });
+  const wallMat = new THREE.MeshStandardMaterial({ color: oklch(0.8446, 0.0089, 264.5), transparent: true, opacity: 0.35, roughness: 0.8, side: THREE.DoubleSide, depthWrite: false });
   const t = WALL_THICKNESS;
   /**
    * Glass wall panel of size w (x) × d (z) centred at (x, z). Wherever a column (plus a
@@ -208,8 +209,8 @@ function createRoomShell() {
       mesh.userData.kind = "wall";
       g.add(mesh);
     };
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x4a4d52, roughness: 0.5, metalness: 0.4 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0xdbe6ef, transparent: true, opacity: 0.25, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false });
+    const frameMat = new THREE.MeshStandardMaterial({ color: oklch(0.4193, 0.0092, 260.7), roughness: 0.5, metalness: 0.4 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: oklch(0.9193, 0.0170, 242.4), transparent: true, opacity: 0.25, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false });
     const bar = (w: number, h: number, x: number, y: number) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, t * 0.6), frameMat);
       m.position.set(x, y, zf);
@@ -240,14 +241,14 @@ function createRoomShell() {
   }
   wall(t, D + t, x0 - t / 2, cz, [[COLUMN_PARTITION.zBack, COLUMN_PARTITION.zFront]]); // open behind the column bay
   wall(t, 1.2, x1 + t / 2, z0 + 0.6);
-  const edge = new THREE.LineBasicMaterial({ color: 0x9aa1ab });
+  const edge = new THREE.LineBasicMaterial({ color: oklch(0.7065, 0.0166, 257.2) });
   for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1]]) {
     const post = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, 0, z), new THREE.Vector3(x, H, z)]);
     g.add(new THREE.Line(post, edge));
   }
 
   // Columns
-  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x9c1c1c, roughness: 0.6 });
+  const pillarMat = new THREE.MeshStandardMaterial({ color: oklch(0.4503, 0.1634, 26.9), roughness: 0.6 });
   for (const p of PILLARS) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(PILLAR_SIZE, H + 0.6, PILLAR_SIZE), pillarMat);
     mesh.position.set(p.x, (H + 0.6) / 2, p.z);

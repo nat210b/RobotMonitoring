@@ -14,6 +14,8 @@ import {
   Modal,
   Pagination,
   Select,
+  Slideshow,
+  SortableList,
   StatCard,
   Toggle,
   type Column,
@@ -59,6 +61,11 @@ const columns: Column<Robot>[] = [
   { key: "battery", header: "Battery", align: "right", cell: (robot) => `${robot.battery}%`, sortValue: (robot) => robot.battery },
 ];
 
+const slideshowSlides = [
+  { key: "upg-1", src: "/part/UPG-1.png", alt: "UPG part, step 1" },
+  { key: "upg-3", src: "/part/UPG-3.png", alt: "UPG part, step 2" },
+];
+
 /** Product details shown in the signature credits (see public/App.example.jsx). */
 const signatureApp: SignatureConfig = {
   baseUrl: "/cp-ai-signature/assets",
@@ -79,6 +86,7 @@ export default function Home() {
   const [togglePower, setTogglePower] = useState(true);
   const [toggleMix, setToggleMix] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [sortRows, setSortRows] = useState(["RB-104", "RB-108", "RB-112", "RB-119"]);
   const [signature, setSignatureStatus] = useSignatureStatus();
   const signatureReady = signature === "ready";
 
@@ -163,19 +171,19 @@ export default function Home() {
                 <Card title="Color palette" description="Brand and status colors">
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     {[
-                      ["Brand", "bg-brand", "#38BDF8"],
-                      ["Brand soft", "bg-brand-soft", "#E3F4FD"],
-                      ["Surface", "bg-surface-2", "#F5F8FD"],
-                      ["Success", "bg-success", "#16A34A"],
-                      ["Danger", "bg-danger", "#D64545"],
-                      ["Warning", "bg-warning", "#D98E04"],
-                      ["Info", "bg-info", "#6366F1"],
-                    ].map(([name, color, hex]) => (
+                      ["Brand", "bg-brand", "oklch(75.35% 0.139 232.7)"],
+                      ["Brand soft", "bg-brand-soft", "oklch(95.72% 0.022 230.5)"],
+                      ["Surface", "bg-surface-2", "oklch(97.83% 0.007 260.7)"],
+                      ["Success", "bg-success", "oklch(62.71% 0.170 149.2)"],
+                      ["Danger", "bg-danger", "oklch(59.66% 0.182 24.5)"],
+                      ["Warning", "bg-warning", "oklch(70.60% 0.151 71.9)"],
+                      ["Info", "bg-info", "oklch(58.54% 0.204 277.1)"],
+                    ].map(([name, color, value]) => (
                       <div key={name} className="overflow-hidden rounded-control border border-line">
                         <div className={`h-12 ${color}`} />
                         <div className="px-2.5 py-2">
                           <p className="text-xs font-medium">{name}</p>
-                          <p className="font-mono text-[10px] text-muted">{hex}</p>
+                          <p className="font-mono text-[10px] text-muted">{value}</p>
                         </div>
                       </div>
                     ))}
@@ -201,9 +209,9 @@ export default function Home() {
             <p className={sectionDescriptionClass}>Status is communicated with both a label and color. PASS is green; FAIL is red.</p>
             <Card title="Inspection states" description="Use semantic status tokens for badges, log cards and indicators">
               <div className="flex flex-wrap items-center gap-3">
-                <Badge tone="success" solid>PASS</Badge><span className="font-mono text-xs text-muted">--success: #16A34A</span>
-                <Badge tone="danger" solid>FAIL</Badge><span className="font-mono text-xs text-muted">--danger: #D64545</span>
-                <Badge tone="warning" solid>MAINTAIN</Badge><span className="font-mono text-xs text-muted">--warning: #D98E04</span>
+                <Badge tone="success" solid>PASS</Badge><span className="font-mono text-xs text-muted">--success: oklch(62.71% 0.170 149.2)</span>
+                <Badge tone="danger" solid>FAIL</Badge><span className="font-mono text-xs text-muted">--danger: oklch(59.66% 0.182 24.5)</span>
+                <Badge tone="warning" solid>MAINTAIN</Badge><span className="font-mono text-xs text-muted">--warning: oklch(70.60% 0.151 71.9)</span>
               </div>
             </Card>
           </section>
@@ -277,7 +285,27 @@ export default function Home() {
                 </Card>
               </Col>
               <Col md={12}>
-                <Card title="Modal" description="Native dialog: focus, Escape and inert background are handled. Optional width, height and a pinned footer.">
+                <Card title="Slideshow" description="Looping jump cuts between pictures, with Play / Pause and numbered steps. Starts paused with reduced motion.">
+                  <div className="mx-auto max-w-sm">
+                    <Slideshow label="Part pictures" slides={slideshowSlides} imageClassName="max-h-60 max-w-full" />
+                  </div>
+                </Card>
+              </Col>
+              <Col md={12}>
+                <Card title="SortableList" description="Drag a row (by touch: its grip) to reorder; from the keyboard, focus a grip and press the up or down arrow key. Escape cancels a drag.">
+                  <SortableList
+                    items={sortRows}
+                    getKey={(id) => id}
+                    getLabel={(id) => id}
+                    onReorder={setSortRows}
+                    className="mx-auto max-w-sm"
+                    itemClassName="bg-surface-3/60 py-2 pr-3 pl-2"
+                    renderItem={(id, i) => <span className="min-w-0 flex-1 text-sm font-medium">{i + 1}. {id}</span>}
+                  />
+                </Card>
+              </Col>
+              <Col md={12}>
+                <Card title="Modal"description="Native dialog: focus, Escape and inert background are handled. Optional width, height and a pinned footer.">
                   <Button onClick={() => setModalOpen(true)} aria-haspopup="dialog">Open modal</Button>
                   <Modal
                     open={modalOpen}

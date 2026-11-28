@@ -78,15 +78,19 @@ export async function syncAllRobotStatuses(): Promise<Record<RobotStatus, number
   return changed;
 }
 
-/** Latest inspection results from `robotStatus`, newest first. */
+/**
+ * Latest inspection results from `robotStatus`, newest first. `limit` only applies without `since`: a
+ * `since` cutoff (the dashboard's local midnight) means every result of that day is wanted for accurate
+ * PASS/FAIL counts, not just the most recent `limit` of them.
+ */
 export async function listRobotStatusLog(limit = 200, since?: Date): Promise<RobotStatusLogEntry[]> {
-  const docs = await (await getDb())
+  let cursor = (await getDb())
     // Existing documents name the robot `robotID` (like the robots collection); older code wrote `robot_id`.
     .collection<Omit<RobotStatusInput, "robot_id"> & { _id: ObjectId; robot_id?: string; robotID?: string }>("robotStatus")
     .find(since ? { datetime: { $gte: since } } : {})
-    .sort({ datetime: -1 })
-    .limit(limit)
-    .toArray();
+    .sort({ datetime: -1 });
+  if (!since) cursor = cursor.limit(limit);
+  const docs = await cursor.toArray();
   return docs.map((d) => ({
     id: d._id.toHexString(),
     robot_id: String(d.robotID ?? d.robot_id ?? ""),

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { MACHINE_FACTORIES, type MachineType } from "./model";
+import { oklch } from "@/app/lib/color";
 
 /** Camera framing shared by the static thumbnail and the live MachineViewer that replaces it, so they line up exactly. */
 export const THUMBNAIL_CAMERA = [1, 0.9, 1.2] as const;
@@ -35,8 +36,8 @@ export function renderMachineThumbnails(types: Iterable<MachineType>): Map<Machi
 
     const scene = new THREE.Scene();
     scene.add(object);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xaeb6c0, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    scene.add(new THREE.HemisphereLight(oklch(1.0000, 0.0000, 0.0), oklch(0.7731, 0.0168, 253.9), 1.6));
+    const sun = new THREE.DirectionalLight(oklch(1.0000, 0.0000, 0.0), 1.6);
     sun.position.set(center.x + radius * 2, radius * 4, center.z + radius * 3);
     sun.target.position.copy(center);
     scene.add(sun, sun.target);
