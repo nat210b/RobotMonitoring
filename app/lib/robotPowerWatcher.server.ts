@@ -25,7 +25,7 @@ function every(ms: number, label: string, task: () => Promise<void>): NodeJS.Tim
 
 /**
  * Starts the two background checks, at most once per process:
- *  - every 10 s: read the status log: the latest PASS -> PASS, the latest FAIL -> FAIL, five FAILs in a row -> MAINTAIN
+ *  - every 10 s: read today's status log: the latest PASS -> PASS, the latest FAIL -> FAIL, five FAILs in a row -> MAINTAIN
  *  - every 60 s: switch off robots whose updatedAt is over a minute old
  */
 export function startRobotPowerWatcher() {

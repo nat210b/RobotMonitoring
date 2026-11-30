@@ -2,7 +2,7 @@
  * Plain room layout data (no three.js) — safe to import from API routes and server code.
  * The 3D scene is built from it in ./model.ts.
  *
- * Robot combined room, laid out from
+ * CP ROBOTIC PROCESS AUTOMATION ROOM, laid out from
  * app/machine_data/New Robot Combine room ISO V5.pdf (labels: "… 10-Nov-2026.pdf").
  *
  * Scale: the drawing's floor tiles are 0.6 m, which makes the room 19.74 m × 16.52 m
@@ -16,7 +16,7 @@
  */
 import { oklchCss } from "@/app/lib/color";
 
-export const ROOM_NAME = "Robot Combined Room";
+export const ROOM_NAME = "CP ROBOTIC PROCESS AUTOMATION ROOM";
 
 export const ROOM = {
   minX: -9.87,

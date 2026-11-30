@@ -1,4 +1,4 @@
-# Robot Combined Room Dashboard
+# CP ROBOTIC PROCESS AUTOMATION ROOM Dashboard
 
 A web dashboard project for monitoring robots and product workflows in a shared
 operating room. The planned experience includes a Three.js 3D room model with

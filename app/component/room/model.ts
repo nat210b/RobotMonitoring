@@ -276,7 +276,8 @@ function nodesOf(root: THREE.Object3D) {
 
 /**
  * Indices (in nodesOf order) of the nodes a machine's update moves — robot joints, quills,
- * table discs, feeder bowls, pallets — found by playing two robot cycles.
+ * table discs, feeder bowls, pallets — found by playing two robot cycles, plus any it marks `userData.animated`
+ * (parts that may not change within that time).
  */
 function animatedNodeIndices(parts: MachineParts) {
   const nodes = nodesOf(parts.object);
@@ -291,6 +292,9 @@ function animatedNodeIndices(parts: MachineParts) {
       if (!o.position.equals(p) || !o.quaternion.equals(q) || !o.scale.equals(sc)) moved.add(i);
     });
   }
+  nodes.forEach((o, i) => {
+    if (o.userData.animated) moved.add(i);
+  });
   parts.update(0);
   return [...moved];
 }

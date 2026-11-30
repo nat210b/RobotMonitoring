@@ -7,6 +7,19 @@
 export const INSPECTION_STATUSES = ["PASS", "FAIL"] as const;
 export type InspectionStatus = (typeof INSPECTION_STATUSES)[number];
 
+/** Local hour the work day starts: it runs from 07:00 to 07:00 the next day. */
+const DAY_START_HOUR = 7;
+
+/** The work day `at` falls in (local time): from `start` up to, but not including, `end` (the next day's start). */
+export function workDay(at: number): { start: Date; end: Date } {
+  const start = new Date(at);
+  start.setHours(DAY_START_HOUR, 0, 0, 0);
+  if (start.getTime() > at) start.setDate(start.getDate() - 1);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { start, end };
+}
+
 export type RobotStatusInput = {
   /** Must match the robotID of a record in the `robots` collection. */
   robot_id: string;

@@ -56,6 +56,9 @@ function aabbOf(o: OBB) {
   return new THREE.Box3(o.c.clone().sub(r), o.c.clone().add(r));
 }
 
+/** A part a machine has shrunk to nothing for now (not there, so it can't collide). */
+const isShrunk = (mesh: THREE.Mesh) => mesh.matrixWorld.getMaxScaleOnAxis() < 0.01;
+
 type Item = { mesh: THREE.Mesh; robot: THREE.Object3D | null; index: number };
 
 export type Hit = { a: string; b: string; t: number; depthMm: number; robots: number[] };
@@ -145,8 +148,11 @@ export function checkMachine(parts: MachineParts, { cycles = 2, step = STEP, sto
     for (let x = 0; x < movers.length; x++) {
       const a = movers[x];
       const va = get(a);
+      if (isShrunk(a.mesh)) continue;
       for (const b of [...movers.slice(x + 1), ...others]) {
+        if (isShrunk(b.mesh)) continue;
         if (b.robot === a.robot) continue; // a robot's own links nest into each other at the joints
+        if (a.mesh.userData.workpiece && b.mesh.userData.workpiece) continue; // parts touching each other or their holder
         const vb = get(b);
         if (!va.box.intersectsBox(vb.box)) continue;
         const depth = penetration(va.o, vb.o);

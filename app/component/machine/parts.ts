@@ -11,7 +11,8 @@ type Vec3 = [number, number, number];
 
 /**
  * Length of one robot work cycle (s). Every robot repeats its pick-and-place in exactly this
- * time, so a machine's whole motion repeats every cycle (scripts/check-motion.ts relies on it).
+ * time, so a machine's whole motion repeats every cycle (scripts/check-motion.ts relies on it; the
+ * LEFT TRANSMISSION ASSEMBLY runs its clock faster, so its cycle is shorter).
  */
 export const ROBOT_CYCLE = 3;
 
@@ -36,6 +37,14 @@ export type RobotMotion = {
 };
 
 /**
+ * Points of a robot's cycle (0 → 1): where the part leaves the pick spot, where it is set down, and where the
+ * arm starts back from there.
+ */
+export const GRIP_AT = 0.06;
+export const RELEASE_AT = 0.48;
+const RETURN_AT = 0.52;
+
+/**
  * Where a robot is in its work cycle at time `t`: `move` runs 0 → 1 (pick pose → place pose)
  * and back, `dip` rises 0 → 1 → 0 while it lowers its tool at either end. Before its first
  * cycle starts (`offset`) the robot waits in the drawn pose, so t = 0 is always the drawn pose.
@@ -50,9 +59,9 @@ export function workCycle(t: number, offset = 0) {
   // The stroke and the travel overlap a little (the tool is already rising as the arm starts to move, and
   // is already coming down as it arrives), so the motion flows instead of stopping between phases.
   const dip = u < 0.12 ? strokeProfile(f(0, 0.12)) : u >= 0.42 && u < 0.54 ? strokeProfile(f(0.42, 0.54)) : 0;
-  const move = u < 0.1 ? 0 : u < 0.44 ? ease(f(0.1, 0.44)) : u < 0.52 ? 1 : u < 0.84 ? 1 - ease(f(0.52, 0.84)) : 0;
+  const move = u < 0.1 ? 0 : u < 0.44 ? ease(f(0.1, 0.44)) : u < RETURN_AT ? 1 : u < 0.84 ? 1 - ease(f(RETURN_AT, 0.84)) : 0;
   // carrying: from the bottom of the pick stroke to the bottom of the place stroke
-  return { move, dip, carrying: u >= 0.06 && u < 0.48 };
+  return { move, dip, carrying: u >= GRIP_AT && u < RELEASE_AT };
 }
 
 /** Travel lift profile for a cycle position `move`: up early in the move, held, down at the end. */
@@ -360,6 +369,8 @@ type ScaraOptions = Partial<RobotMotion> & {
   pedestalMaterial?: THREE.Material;
   /** Extra tooling hung from the quill (e.g. a PCB fixture). */
   tool?: "pcb" | "gripper";
+  /** Part held by the tool between pick and place; its position is relative to the quill. */
+  payload?: THREE.Object3D;
 };
 
 /**
@@ -413,6 +424,7 @@ export function createScara(m: Materials, opts: ScaraOptions) {
     connectorBoard,
     pedestalMaterial = m.pedestal,
     tool = "gripper",
+    payload,
     swing = [0.35, -0.35],
     offset = 0,
     dip = 0.04,
@@ -471,20 +483,24 @@ export function createScara(m: Materials, opts: ScaraOptions) {
   } else {
     quill.add(cylinder(0.008, 0.008, 0.05, m.steel, 0, -0.145, 0));
   }
+  if (payload) quill.add(payload);
 
   j1.rotation.y = baseAngle;
   j2.rotation.y = elbowAngle;
 
-  // Drawn joint angles, so tooling can keep a planned swing inside the J2 limit.
-  root.userData.joints = { base: baseAngle, elbow: elbowAngle };
+  // Pick pose joint angles (as drawn, unless a machine moves them to pick from another spot), also read every
+  // frame; tooling uses them to keep a planned swing inside the J2 limit.
+  const joints = { base: baseAngle, elbow: elbowAngle };
+  root.userData.joints = joints;
 
   // Pick at the drawn pose, swing both links to the place pose, lower, and come back. The
   // quill pulls up while travelling (clearing tracks and bowl rims) and strokes down at
   // either end. J2 never folds past its limit, so the links can't pass through each other.
   const update = (t: number) => {
-    const { move, dip: lower } = workCycle(t, motion.offset);
-    j1.rotation.y = baseAngle + (motion.swing[0] ?? 0) * move;
-    j2.rotation.y = THREE.MathUtils.clamp(elbowAngle + (motion.swing[1] ?? 0) * move, -SCARA_ELBOW_LIMIT, SCARA_ELBOW_LIMIT);
+    const { move, dip: lower, carrying } = workCycle(t, motion.offset);
+    payload?.scale.setScalar(carrying ? 1 : 0.001); // shrunk (not hidden) so the motion check still sees it when it shows
+    j1.rotation.y = joints.base + (motion.swing[0] ?? 0) * move;
+    j2.rotation.y = THREE.MathUtils.clamp(joints.elbow + (motion.swing[1] ?? 0) * move, -SCARA_ELBOW_LIMIT, SCARA_ELBOW_LIMIT);
     quill.position.y = 0.02 + motion.lift * travelLift(move) - (motion.dip * (1 - move) + (motion.dipPlace ?? motion.dip) * move) * lower;
   };
   update(0);
@@ -564,7 +580,7 @@ export function createBowlFeeder(
     parts.rotation.y = -t * 0.8 + phase;
     bowl.position.y = 0.14 + 0.0008 * Math.sin(t * 90 + phase);
   };
-  return { object: root, update };
+  return { object: root, update, parts }; // `parts`: the pieces going round, for machines that show their own
 }
 
 /** Distance from a SCARA's elbow joint to its quill (see createScara). */
@@ -648,18 +664,24 @@ export function vents(
   return g;
 }
 
+/** Height of a loop-conveyor carrier's top above the deck (m). */
+export const PALLET_TOP = 0.05;
+
 type LoopConveyorOptions = {
   /** Half the distance between the two straight runs (= end radius). */
   halfWidth: number;
   zBack: number;
   zFront: number;
-  pallets?: number;
-  /** Pallet speed in m/s. */
-  speed?: number;
+  carriers: number;
 };
 
-/** Closed pallet loop (stadium shape) running round the deck. Origin = deck surface. */
-export function createLoopConveyor(m: Materials, { halfWidth: r, zBack, zFront, pallets = 10, speed = 0.06 }: LoopConveyorOptions) {
+/**
+ * Closed carrier track (stadium shape) running round the deck, with evenly spaced carriers on it. Stop `n` is
+ * `n` carrier spacings along it from the back end of the right-hand run, going forward on the right and back on
+ * the left. `moveTo(n)` puts carrier i at stop i + n; a fraction is on the way to the next stop. Each carrier
+ * faces along the track (local +z), its top PALLET_TOP above the deck. Origin = deck surface.
+ */
+export function createLoopConveyor(m: Materials, { halfWidth: r, zBack, zFront, carriers }: LoopConveyorOptions) {
   const root = new THREE.Group();
   const cBack = zBack + r;
   const cFront = zFront - r;
@@ -683,8 +705,8 @@ export function createLoopConveyor(m: Materials, { halfWidth: r, zBack, zFront, 
   track.rotation.x = -Math.PI / 2;
   root.add(track);
 
+  /** Point `s` metres along the loop. */
   const pointAt = (s: number) => {
-    s = ((s % length) + length) % length;
     if (s < straight) return new THREE.Vector3(r, 0, cBack + s);
     s -= straight;
     if (s < Math.PI * r) return new THREE.Vector3(r * Math.cos(s / r), 0, cFront + r * Math.sin(s / r));
@@ -694,26 +716,35 @@ export function createLoopConveyor(m: Materials, { halfWidth: r, zBack, zFront, 
     return new THREE.Vector3(-r * Math.cos(s / r), 0, cBack - r * Math.sin(s / r));
   };
 
-  const items: THREE.Group[] = [];
-  for (let i = 0; i < pallets; i++) {
-    const pallet = new THREE.Group();
-    pallet.add(box(0.07, 0.015, 0.09, m.steel, 0, 0.0375, 0));
-    pallet.add(box(0.03, 0.025, 0.04, m.dark, 0, 0.058, 0));
-    root.add(pallet);
-    items.push(pallet);
-  }
+  /** Where stop `n` is, and the way a carrier faces there. */
+  const stop = (n: number) => {
+    const at = (distance: number) => pointAt(((distance % length) + length) % length);
+    const distance = (n / carriers) * length;
+    const p = at(distance);
+    const ahead = at(distance + 0.001);
+    return { x: p.x, z: p.z, yaw: Math.atan2(ahead.x - p.x, ahead.z - p.z) };
+  };
 
-  const update = (t: number) => {
-    items.forEach((pallet, i) => {
-      const s = t * speed + (i / pallets) * length;
-      const p = pointAt(s);
-      const ahead = pointAt(s + 0.01);
-      pallet.position.copy(p);
-      pallet.rotation.y = Math.atan2(ahead.x - p.x, ahead.z - p.z);
+  const placed = Array.from({ length: carriers }, () => {
+    const carrier = new THREE.Group();
+    carrier.add(box(0.07, 0.008, 0.09, m.dark, 0, 0.034, 0)); // slide under the plate
+    const plate = box(0.1, 0.012, 0.13, m.steel, 0, PALLET_TOP - 0.006, 0);
+    const pins = [-0.04, 0.04].flatMap((x) => [-0.055, 0.055].map((z) => cylinder(0.005, 0.005, 0.005, m.dark, x, PALLET_TOP + 0.0025, z, 10)));
+    // A part rests on the plate between the pins, so the motion check lets them touch
+    for (const mesh of [plate, ...pins]) mesh.userData.workpiece = true;
+    carrier.add(plate, ...pins);
+    root.add(carrier);
+    return carrier;
+  });
+  const moveTo = (n: number) => {
+    placed.forEach((carrier, i) => {
+      const { x, z, yaw } = stop(i + n);
+      carrier.position.set(x, 0, z);
+      carrier.rotation.y = yaw;
     });
   };
-  update(0);
-  return { object: root, update };
+  moveTo(0);
+  return { object: root, carriers: placed, stop, moveTo, spacing: length / carriers };
 }
 
 /** Swivel caster with a levelling foot beside it. `height` = floor to frame bottom. */

@@ -118,7 +118,7 @@ export default function Home() {
             <Card title="Application frame" description="Responsive, one-viewport dashboard shell">
               <div className="overflow-hidden border border-line">
                 <div className="hud-bar flex flex-wrap items-center justify-between gap-3 border-b border-brand/50 px-4 py-3">
-                  <div className="flex items-center gap-3"><AppIcon className="size-9" /><div><p className="hud-title text-xs font-bold">CP-Innovation</p><p className="hud-title text-[10px] text-brand">AI Team</p></div><p className="border-l border-line pl-3 text-sm font-semibold">Robot Combined Room</p></div>
+                  <div className="flex items-center gap-3"><AppIcon className="size-9" /><div><p className="hud-title text-xs font-bold">CP-Innovation</p><p className="hud-title text-[10px] text-brand">AI Team</p></div><p className="border-l border-line pl-3 text-sm font-semibold"></p></div>
                   <TeamBadge />
                 </div>
                 <div className="grid min-h-28 place-items-center bg-surface-2 p-4 text-sm text-muted">Three.js room workspace · flexible content area</div>

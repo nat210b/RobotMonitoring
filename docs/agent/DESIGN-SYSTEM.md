@@ -4,7 +4,7 @@ This is the reference for the visual language and reusable UI in this project. T
 
 ## Product identity
 
-- Product: **Robot Monitoring** for the **Robot Combined Room**.
+- Product: **Robot Monitoring** for the ****.
 - Team: **CP-Innovation · AI Team**. Use the project signature assets and shared components in `app/component/signature/BrandMarks.tsx` for the team badge, theme-aware marks, and app icon.
 - The team badge uses `public/badge-light.svg` / `public/badge-dark.svg`, follows the selected theme, and opens the developer credits modal.
 - The shared app frame uses a compact header, flexible workspace, and pinned footer. Keep the main monitoring experience within one dynamic viewport (`100dvh`); allow inner panels to scroll when content exceeds their space.

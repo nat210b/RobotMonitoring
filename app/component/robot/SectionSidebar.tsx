@@ -175,7 +175,7 @@ export function SectionSidebar({ section, yieldChart, machineCounts, order, onOr
       }
       footer={
         <Button variant="secondary" fullWidth onClick={onClose} disabled={saving}>
-          Close
+          Back
         </Button>
       }
     >

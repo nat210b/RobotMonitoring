@@ -1,7 +1,7 @@
 import "server-only";
 import type { ObjectId } from "mongodb";
 import { getDb } from "./mongodb";
-import type { RobotStatusInput, RobotStatusLogEntry } from "./robotStatus";
+import { workDay, type RobotStatusInput, type RobotStatusLogEntry } from "./robotStatus";
 import type { RobotStatus } from "./robots";
 
 export class UnknownRobotError extends Error {
@@ -29,7 +29,9 @@ export async function insertRobotStatus(input: RobotStatusInput): Promise<{ id: 
 export const MAINTAIN_AFTER_FAILS = 5;
 
 /**
- * Brings a robot's robotStatus in line with its inspection log (the same rules /show uses):
+ * Brings a robot's robotStatus in line with its inspection log of the current work day (the same rules /show
+ * uses). Earlier days' results don't count, so with no result today the status stays as it is (a robot in
+ * MAINTAIN stays there until a PASS).
  *  - the latest result is PASS: the robot goes to PASS (a single PASS also ends FAIL / MAINTAIN);
  *  - the latest MAINTAIN_AFTER_FAILS results are all FAIL: the robot goes to MAINTAIN;
  *  - otherwise the latest result is FAIL: the robot goes to FAIL, unless it is already in MAINTAIN
@@ -39,9 +41,10 @@ export const MAINTAIN_AFTER_FAILS = 5;
  */
 export async function syncRobotStatus(robotId: string): Promise<RobotStatus | null> {
   const db = await getDb();
+  const { start, end } = workDay(Date.now());
   const latest = await db
     .collection("robotStatus")
-    .find({ $or: [{ robotID: robotId }, { robot_id: robotId }] }, { projection: { status: 1 } })
+    .find({ $or: [{ robotID: robotId }, { robot_id: robotId }], datetime: { $gte: start, $lt: end } }, { projection: { status: 1 } })
     .sort({ datetime: -1 })
     .limit(MAINTAIN_AFTER_FAILS)
     .toArray();

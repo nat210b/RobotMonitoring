@@ -6,7 +6,7 @@ import type { SectionImage } from "@/app/lib/sectionImages";
 import type { PanoramaLink, SectionPanorama } from "@/app/lib/sectionPanoramas";
 import type { Robot } from "@/app/lib/robots";
 import type { LampColor } from "../machine/parts";
-import type { RobotStatusLogEntry } from "@/app/lib/robotStatus";
+import { workDay, type RobotStatusLogEntry } from "@/app/lib/robotStatus";
 import type { BuildInfo } from "@/app/lib/buildInfo.server";
 import { Badge, Button, Selector, StatusIcon, cn, usePresence } from "../ui";
 import { ROOM_LAYOUT, ROOM_SECTIONS } from "./floorPlan";
@@ -33,8 +33,6 @@ async function fetchRobots(): Promise<Map<string, Robot>> {
   return new Map((data.robots as Robot[]).map((r) => [r.machineID, r]));
 }
 
-/** Local hour the work day starts: the status log, its totals and the hourly chart cover 07:00 to 07:00 the next day. */
-const DAY_START_HOUR = 7;
 const HOUR_MS = 3_600_000;
 
 /** Buttons in the bottom-right controls row: as tall as the camera-view toggle beside them (34 px, see .range-selector). */
@@ -73,12 +71,14 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
   // Settings slides in from the right like a drawer and slides back out before it unmounts (320 ms = --duration-slow)
   const settingsDrawer = usePresence(settingsOpen, 320);
   const [view, setView] = useState<"iso" | "top" | "free">("free");
-  // Section the camera is zoomed in on (click a section's floor or name); Escape or the section side bar's Close zooms back out.
+  // Section the camera is zoomed in on (click a section's floor or name); Escape or the section side bar's Back zooms back out.
   const [focusZoneId, setFocusZoneId] = useState<string | null>(null);
   const focusZone = ROOM_SECTIONS.find((s) => s.id === focusZoneId);
-  // Machine picked from the section's list: the camera zooms in on it, without opening the edit side bar
-  // (that opens only for a machine clicked in the 3D room). Cleared whenever the section changes.
+  // Machine picked from the section's list (on /show: picked anywhere): the camera zooms in on it, without
+  // opening the edit side bar. Cleared whenever the section changes.
   const [focusMachineId, setFocusMachineId] = useState<string | null>(null);
+  // The machine the camera is zoomed in on and the 3D room highlights: the one being edited, else the picked one.
+  const activeMachineId = selectedId ?? focusMachineId;
   // The 360° viewer: open while true, showing the zoomed section's 360° video. Jumping to another section via its
   // hotspots keeps it open (selectZone is called with a section id, never null, from that path).
   const [panoramaOpen, setPanoramaOpen] = useState(false);
@@ -87,40 +87,47 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     setFocusMachineId(null);
     if (!id) setPanoramaOpen(false); // zooming back out to the whole room also leaves the 360° view
   }, []);
-  // A section picked in the 3D room (its floor or name): a selected machine of another section is let go, so the
-  // edit side bar and the selection outline don't stay on a machine outside the section now in view.
+  // A section picked in the 3D room (its floor or name) shows the whole section, so a selected machine is let go:
+  // the edit side bar closes and the camera frames the section.
   const selectZoneInRoom = useCallback(
     (zoneId: string | null) => {
       selectZone(zoneId);
-      if (!zoneId) return;
-      const section = ROOM_SECTIONS.find((s) => s.id === zoneId);
-      setSelectedId((current) => (current && !section?.machineIds.includes(current) ? null : current));
+      if (zoneId) setSelectedId(null);
     },
     [selectZone],
   );
-  // A machine clicked in the 3D room while another section is zoomed in switches to the machine's own section,
-  // so the highlighted section, the zoom and the section list behind the edit side bar all match that machine.
-  const selectInRoom = useCallback(
-    (id: string | null) => {
-      setSelectedId(id);
-      if (!id || !focusZoneId) return;
+  // A machine picked in the 3D room, the overview table or the status log. Main route: opens its edit side bar
+  // (and, while another section is zoomed in, switches to the machine's own section, so closing the side bar lands
+  // there). /show has no edit side bar: it zooms to the machine's section and picks the machine in that list.
+  const selectMachine = useCallback(
+    (id: string) => {
       const section = ROOM_SECTIONS.find((s) => s.machineIds.includes(id));
-      if (section && section.id !== focusZoneId) selectZone(section.id);
+      if (presentation) {
+        if (!section) return;
+        selectZone(section.id);
+        setFocusMachineId(id);
+        return;
+      }
+      setSelectedId(id);
+      setFocusMachineId(null);
+      if (focusZoneId && section && section.id !== focusZoneId) selectZone(section.id);
     },
-    [focusZoneId, selectZone],
+    [presentation, focusZoneId, selectZone],
   );
+  const selectInRoom = useCallback((id: string | null) => (id ? selectMachine(id) : setSelectedId(null)), [selectMachine]);
   useEffect(() => {
     if (!focusZoneId) return;
     // Escape steps back out: from the 360° view to the section, from the machine to its section, then to the whole room.
+    // Ignored while the edit side bar is open, so nothing changes behind it (it closes with its own buttons).
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (e.key !== "Escape" || selectedId || document.querySelector("dialog[open]")) return;
       if (panoramaOpen) setPanoramaOpen(false);
       else if (focusMachineId) setFocusMachineId(null);
       else selectZone(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focusZoneId, focusMachineId, panoramaOpen, selectZone]);
+  }, [focusZoneId, focusMachineId, selectedId, panoramaOpen, selectZone]);
   // No native drag of page content (images such as the log cards' machine pictures, links). Nothing here is
   // meant to be dragged, and a drag whose source re-renders or moves away mid-drag (log cards slide as new
   // logs arrive) can leave the browser stuck in drag mode: the page keeps animating but ignores every click
@@ -205,13 +212,31 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     () => [...new Set(presentationRuns.filter((run) => run.start <= now).flatMap((run) => run.robotIds))].sort().join("|"),
     [presentationRuns, now],
   );
-  // Status each robot would have if the presentation logs that are already due were real (same rules as the
+  // The status log, its totals, the hourly charts and the robot statuses cover the current work day only: from
+  // DAY_START_HOUR (07:00 local) today, or yesterday's 07:00 before 07:00, for 24 hours. Set after mount (reading
+  // the clock while rendering would freeze it into the prerendered page) and moved on at the next 07:00. null until then.
+  const [dayStart, setDayStart] = useState<number | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const update = () => {
+      const { start, end } = workDay(Date.now());
+      setDayStart(start.getTime());
+      timer = setTimeout(update, end.getTime() - Date.now() + 50);
+    };
+    update();
+    return () => clearTimeout(timer);
+  }, []);
+  // Status each robot would have if today's presentation logs that are already due were real (same rules as the
   // live log): the latest result PASS -> PASS, FAIL -> FAIL, five FAILs in a row -> MAINTAIN. Display only.
   // A string ("RB-001=FAIL|RB-002=PASS") so nothing downstream is rebuilt unless a status actually changes.
   const mockStatusKey = useMemo(() => {
+    if (dayStart === null) return "";
     const byRobot = new Map<string, string[]>();
     [...presentationLogs]
-      .filter((log) => Date.parse(log.datetime) <= now)
+      .filter((log) => {
+        const t = Date.parse(log.datetime);
+        return t >= dayStart && t <= now;
+      })
       .sort((a, b) => b.datetime.localeCompare(a.datetime))
       .forEach((log) => {
         const list = byRobot.get(log.robot_id) ?? [];
@@ -221,7 +246,7 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
       .map(([id, list]) => `${id}=${list.length === 5 && list.every((x) => x === "FAIL") ? "MAINTAIN" : list[0]}`)
       .sort()
       .join("|");
-  }, [presentationLogs, now]);
+  }, [presentationLogs, now, dayStart]);
   const robots = useMemo(() => {
     if (!presentation) return liveRobots;
     const started = new Set(startedKey ? startedKey.split("|") : []);
@@ -234,25 +259,6 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     }
     return next;
   }, [presentation, liveRobots, startedKey, mockStatusKey]);
-  // Only the current work day's logs are listed: from DAY_START_HOUR (07:00 local) today, or yesterday's
-  // 07:00 before 07:00, for 24 hours. Set after mount (reading the clock while rendering would freeze it into
-  // the prerendered page) and moved on at the next 07:00. null until then.
-  const [dayStart, setDayStart] = useState<number | null>(null);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const update = () => {
-      const now = new Date();
-      const start = new Date(now);
-      start.setHours(DAY_START_HOUR, 0, 0, 0);
-      if (start > now) start.setDate(start.getDate() - 1);
-      setDayStart(start.getTime());
-      const next = new Date(start);
-      next.setDate(next.getDate() + 1);
-      timer = setTimeout(update, next.getTime() - Date.now() + 50);
-    };
-    update();
-    return () => clearTimeout(timer);
-  }, []);
   useEffect(() => {
     if (dayStart === null) return;
     let active = true;
@@ -448,10 +454,7 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     const times = listedLogs.map((log) => Date.parse(log.datetime)).filter((t) => !Number.isNaN(t));
     if (!times.length) return undefined;
     const newest = Math.max(...times);
-    const start = new Date(newest);
-    start.setHours(DAY_START_HOUR, 0, 0, 0);
-    if (start.getTime() > newest) start.setDate(start.getDate() - 1);
-    const first = start.getTime();
+    const first = workDay(newest).start.getTime();
     const hours = Math.min(24, Math.max(MIN_HOURS, Math.floor((newest - first) / HOUR_MS) + 1));
     const labels = Array.from({ length: hours }, (_, i) => `${String(new Date(first + i * HOUR_MS).getHours()).padStart(2, "0")}:00`);
     return { first, hours, labels };
@@ -587,9 +590,9 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     <div className="relative min-h-[320px] flex-1 overflow-hidden">
       {/* overflow-hidden: the Settings drawer slides out past the right edge; clip it instead of scrolling the page */}
       {/* The 3D room always fills the whole area, so opening the side bar never resizes or moves it. */}
-      <Room fill className="absolute inset-0" idleRotateMs={IDLE_ROTATE_MS} onSelect={selectInRoom} selectedId={selectedId ?? focusMachineId} badges={badges} showZones={settings.showHighlight} view={view} lockRotation={!presentation} lamps={lamps} zoneAlerts={problemSections} focusZoneId={focusZoneId} focusMachineId={focusMachineId} onZoneSelect={selectZoneInRoom} />
+      <Room fill className="absolute inset-0" idleRotateMs={IDLE_ROTATE_MS} onSelect={selectInRoom} selectedId={activeMachineId} badges={badges} showZones={settings.showHighlight} view={view} lockRotation={!presentation} lamps={lamps} zoneAlerts={problemSections} focusZoneId={focusZoneId} focusMachineId={activeMachineId} onZoneSelect={selectZoneInRoom} />
       {/* Overview (chart + ON / OFF table) down the left edge; the robot side bar takes its place while a machine is selected. */}
-      {!selectedId && !focusZone && <MachineOverview className="absolute top-3 bottom-3 left-3 z-10 hidden w-[27rem] max-w-[calc(100%-1.5rem)] md:flex" onSelect={setSelectedId} power={power} robots={robots} passCount={passCount} failCount={failCount} sectionCounts={sectionCounts} hourly={hourly} />}
+      {!selectedId && !focusZone && <MachineOverview className="absolute top-3 bottom-3 left-3 z-10 hidden w-[27rem] max-w-[calc(100%-1.5rem)] md:flex" onSelect={selectMachine} power={power} robots={robots} passCount={passCount} failCount={failCount} sectionCounts={sectionCounts} hourly={hourly} />}
       {/* Status log down the right edge (md up), above the controls row; the settings drawer covers it.
           Hidden (slid off) while the 360° viewer is open, since it takes the whole area. */}
       <div
@@ -598,7 +601,7 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
           panoramaOpen ? "translate-x-full opacity-0" : "translate-x-0 opacity-100",
         )}
       >
-        <RobotStatusLog logs={listedLogs} className="min-h-0 w-full flex-1" robots={robots} machineNumbers={machineNumbers} selectedId={selectedId} onSelect={setSelectedId} />
+        <RobotStatusLog logs={listedLogs} className="min-h-0 w-full flex-1" robots={robots} machineNumbers={machineNumbers} selectedId={activeMachineId} onSelect={selectMachine} />
       </div>
       {/* Bottom right, under the status log: Generate logs (main route only), the camera view (iso / bird's-eye with
           rotation locked, or free orbit) and the Settings button. Hidden while the 360° viewer is open (it has its
@@ -696,7 +699,6 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
       )}
       {selectedId && (
         <RobotSidebar
-          readOnly={presentation}
           className="absolute inset-x-0 top-0 z-10 max-h-[60%] shadow-lg md:inset-x-auto md:bottom-0 md:left-0 md:max-h-none"
           machineId={selectedId}
           robot={robots.get(selectedId)}
