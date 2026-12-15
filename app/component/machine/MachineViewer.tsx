@@ -62,6 +62,8 @@ type MachineViewerProps = {
   lockRotation?: boolean;
   /** Which stack-light lamp to light per machine id. A machine without an entry lights red. */
   lamps?: Record<string, LampColor | undefined>;
+  /** Ids of machines that are off: the floor under each turns red and the machine stops moving. */
+  offIds?: readonly string[];
   /** Zone id the camera is zoomed in on (null = whole model). The camera keeps the current `view`. */
   focusZoneId?: string | null;
   /** Machine id the camera is zoomed in on; takes precedence over `focusZoneId` (null = back to the zone / whole model). */
@@ -113,6 +115,9 @@ function applyLamps(scene: THREE.Object3D, lamps: Record<string, LampColor | und
   });
 }
 
+/** Floor colour under a machine that is off. */
+const OFF_FLOOR_COLOR = oklch(0.5966, 0.182, 24.5);
+
 /** Pointer travel (px) above which a press counts as a drag, not a click. */
 const DEFAULT_CAMERA_DIRECTION = [1, 1.414, 1.5] as const;
 const NO_SHIFT = [0, 0] as const;
@@ -145,6 +150,7 @@ export default function MachineViewer({
   view = "free",
   lockRotation = true,
   lamps,
+  offIds,
   focusZoneId = null,
   focusMachineId = null,
   onZoneSelect,
@@ -172,6 +178,13 @@ export default function MachineViewer({
     lampsRef.current = lamps;
     if (sceneRef.current && lamps) applyLamps(sceneRef.current, lamps);
   }, [lamps]);
+
+  const offRef = useRef(offIds);
+  const paintOffRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    offRef.current = offIds;
+    paintOffRef.current?.();
+  }, [offIds]);
 
   // Recolours zone highlights in place (no scene rebuild) when a zone gains or loses a problem.
   const alertsRef = useRef(zoneAlerts);
@@ -220,6 +233,7 @@ export default function MachineViewer({
     showZonesRef.current = showZones;
     if (zoneGroupRef.current) zoneGroupRef.current.visible = showZones;
     highlightRef.current?.(selectedIdRef.current);
+    paintOffRef.current?.(); // the red floors are clipped to the zones only while those show
   }, [showZones]);
 
   useEffect(() => {
@@ -369,7 +383,7 @@ export default function MachineViewer({
       let z1 = c.z + size.z / 2 + hoverPad;
       // Stay inside the machine's section outline.
       const zb = showZonesRef.current ? zoneOfMachine.get(id) : undefined;
-      (fill.material as THREE.MeshBasicMaterial).color.set((zb && zoneShade.get(id)) || SELECTION_COLOR);
+      (fill.material as THREE.MeshBasicMaterial).color.set(offRef.current?.includes(id) ? OFF_FLOOR_COLOR : (zb && zoneShade.get(id)) || SELECTION_COLOR);
       if (zb) {
         x0 = Math.max(x0, zb.min.x);
         x1 = Math.min(x1, zb.max.x);
@@ -465,6 +479,17 @@ export default function MachineViewer({
 
     const baseFill = makeFill();
     let hoveredId: string | null = null;
+    // Red floor under every machine that is off: one fill per machine, made up front and shown as needed.
+    const offFills = new Map([...machines.keys()].map((id) => [id, makeFill()]));
+    const paintOff = () => {
+      offFills.forEach((fill, id) => {
+        if (placeFill(fill, offRef.current?.includes(id) ? id : null)) fill.position.y = 0.0035; // under hover / selection
+      });
+      highlight(selectedIdRef.current);
+      placeFill(baseFill, hoveredId);
+    };
+    paintOffRef.current = paintOff;
+    paintOff();
     const setHover = (id: string | null) => {
       if (id === hoveredId) return;
       hoveredId = id;
@@ -613,7 +638,7 @@ export default function MachineViewer({
 
     const loop = (now: number) => {
       start ??= now;
-      if (animate) machine.update?.((now - start) / 1000);
+      if (animate) machine.update?.((now - start) / 1000, offRef.current);
       if (fly) {
         const k = Math.min(1, (performance.now() - fly.start) / FLY_MS);
         const e = k * k * k * (k * (k * 6 - 15) + 10); // smootherstep: gentle start and stop
@@ -645,6 +670,7 @@ export default function MachineViewer({
       cancelAnimationFrame(frame);
       observer.disconnect();
       highlightRef.current = null;
+      paintOffRef.current = null;
       sceneRef.current = null;
       applyViewRef.current = null;
       zoneGroupRef.current = null;
@@ -700,6 +726,7 @@ export default function MachineViewer({
               pointerEvents: onZoneSelect && zones?.some((z) => z.id === id) ? "auto" : "none",
               cursor: onZoneSelect && zones?.some((z) => z.id === id) ? "pointer" : undefined,
               willChange: "transform",
+              zIndex: id === selectedId ? 1 : undefined, // its popup stays above the other labels
             }}
           >
             {node}

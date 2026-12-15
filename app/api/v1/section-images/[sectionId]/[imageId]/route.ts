@@ -1,5 +1,6 @@
 import { Readable } from "node:stream";
-import { deleteImageFile, findImageFile, isKnownSection, openImageDownload, receiveImage } from "@/app/lib/sectionImages.server";
+import { isKnownSection } from "@/app/lib/api.server";
+import { deleteImageFile, findImageFile, openImageDownload, receiveImage } from "@/app/lib/sectionImages.server";
 
 type Ctx = { params: Promise<{ sectionId: string; imageId: string }> };
 

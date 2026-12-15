@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Maximize2 } from "lucide-react";
 import { Button, ZoomModal } from "../ui";
 import { MAX_VIDEO_BYTES, VIDEO_ACCEPT, machineVideoSrc, type MachineVideo } from "@/app/lib/machineVideos";
+import { uploadFile } from "@/app/lib/upload";
 import { RobotVideo } from "./RobotVideo";
 
 export interface MachineVideoPanelProps {
@@ -35,27 +36,10 @@ export function MachineVideoPanel({ type, sectionLabel, video, onChange, readOnl
     if (!file.type.startsWith("video/")) return setError("Choose a video file (mp4, webm, ogg or mov).");
     if (file.size > MAX_VIDEO_BYTES) return setError(`Video is too large (max ${MAX_VIDEO_BYTES / 1024 / 1024} MB).`);
     setProgress(0);
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", endpoint(type));
-    xhr.setRequestHeader("Content-Type", file.type);
-    xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
-    xhr.upload.onprogress = (e) => e.lengthComputable && setProgress(Math.round((e.loaded / e.total) * 100));
-    xhr.onerror = () => {
-      setProgress(null);
-      setError("Could not reach the server. Check your connection and try again.");
-    };
-    xhr.onload = () => {
-      setProgress(null);
-      let data: { video?: MachineVideo; error?: string } = {};
-      try {
-        data = JSON.parse(xhr.responseText);
-      } catch {
-        // not JSON: fall through to the generic message
-      }
-      if (xhr.status >= 200 && xhr.status < 300 && data.video) onChange(data.video);
-      else setError(data.error ?? `Upload failed (${xhr.status}).`);
-    };
-    xhr.send(file);
+    uploadFile<MachineVideo>({ method: "PUT", url: endpoint(type), file, key: "video", onProgress: setProgress })
+      .then(onChange)
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setProgress(null));
   };
 
   const remove = async () => {

@@ -191,9 +191,12 @@ export function createPhotoTrayAssembly(): MachineParts {
     const d = Math.hypot(dx, dz);
     return { x: dial.x + (dx / d) * nestRadius, z: dial.z + (dz / d) * nestRadius };
   };
-  const robots: { base: [number, number]; target: (b: XZ) => XZ; dial?: "L" | "R"; motion: Partial<RobotMotion> }[] = [
+  // A nest of a dial, at its drawn angle (degrees in the plan, 0 = +x, 90 = +z). A dial rests with a nest at each
+  // of its six angles (offset + k·60°), so the robot meets a plate exactly.
+  const nestAt = (dial: XZ, deg: number): XZ => ({ x: dial.x + Math.cos((deg * Math.PI) / 180) * nestRadius, z: dial.z + Math.sin((deg * Math.PI) / 180) * nestRadius });
+  const robots: { base: [number, number]; target: (b: XZ) => XZ; /** Where the arm puts the part down, when it is not just a J1 swing set in `motion`. */ place?: (b: XZ) => XZ; dial?: "L" | "R"; gripper?: boolean; motion: Partial<RobotMotion> }[] = [
     { base: [310, 445], target: (b) => facing(dialL, b), dial: "L", motion: { swing: [-1.1] } }, // left
-    { base: [815, 85], target: () => fromTop(812, 330), motion: { swing: [-1.1] } }, // back-middle (between dials)
+    { base: [815, 85], target: () => nestAt(dialR, 240), place: () => nestAt(dialL, 330), gripper: true, motion: {} }, // back-middle: the pick-and-place robot with the two-finger gripper; it picks the plate in the right dial's nest facing it and puts it in the left dial's nest
     { base: [1065, 85], target: (b) => facing(dialR, b), dial: "R", motion: { swing: [1.1] } }, // back-right
     { base: [1310, 400], target: (b) => facing(dialR, b), dial: "R", motion: { swing: [0.9], dip: 0.06 } }, // right (swing kept short of the guard post beside it)
     { base: [1000, 700], target: (b) => facing(dialR, b), dial: "R", motion: { swing: [1.1] } }, // front
@@ -204,19 +207,27 @@ export function createPhotoTrayAssembly(): MachineParts {
   // Epson arms as drawn: a short round flange at the wrist that holds the PCB board by suction (wrist centre to
   // board underside 0.077, unscaled), and the bracket under the forearm.
   const toolDrop = 0.077;
-  const toolLength = toolDrop * robotScale + 0.04; // wrist to board underside plus 4 cm hover, world metres
-  robots.forEach(({ base, target, dial, motion }, i) => {
+  const gripperDrop = 0.145; // wrist centre to the fingertips of the two-finger gripper (unscaled)
+  robots.forEach(({ base, target, place: placeAt, dial, gripper, motion }, i) => {
+    const drop = gripper ? gripperDrop : toolDrop;
+    const toolLength = drop * robotScale + (gripper ? 0.07 : 0.04); // wrist to tool underside plus the hover (the fingers clear the nest fixtures by more), world metres
     if (dial) pickStarts[dial].push((i / robots.length) * ROBOT_CYCLE);
     const b = fromTop(...base);
     const t = target(b);
     const stand = createRobotStand(m, standH);
     stand.position.set(b.x, 0, b.z);
     add(stand);
-    const pose = sixAxisPose(Math.hypot(t.x - b.x, t.z - b.z) / robotScale, (nestTop + toolLength - standH) / robotScale);
-    const robot = createSixAxisRobot(m, { ...pose, body: m.epson, baseCover: "connector", tool: "pcb", toolDrop, forearmBracket: true, offset: i / robots.length, ...motion });
+    const place = placeAt?.(b);
+    // Reach: the mean of the pick and the place reach, so the tool stays over the plate at both ends of the swing
+    const reach = place ? (Math.hypot(t.x - b.x, t.z - b.z) + Math.hypot(place.x - b.x, place.z - b.z)) / 2 : Math.hypot(t.x - b.x, t.z - b.z);
+    const yaw = Math.atan2(-(t.z - b.z), t.x - b.x);
+    // J1 swing from the pick direction to the place direction, the short way round
+    const swingTo = place ? [Math.atan2(Math.sin(Math.atan2(-(place.z - b.z), place.x - b.x) - yaw), Math.cos(Math.atan2(-(place.z - b.z), place.x - b.x) - yaw))] : undefined;
+    const pose = sixAxisPose(reach / robotScale, (nestTop + toolLength - standH) / robotScale);
+    const robot = createSixAxisRobot(m, { ...pose, body: m.epson, baseCover: "connector", tool: gripper ? "gripper" : "pcb", toolDrop: drop, forearmBracket: true, offset: i / robots.length, ...motion, ...(swingTo && { swing: swingTo }) });
     robot.object.scale.setScalar(robotScale);
     robot.object.position.set(b.x, standH, b.z);
-    robot.object.rotation.y = Math.atan2(-(t.z - b.z), t.x - b.x);
+    robot.object.rotation.y = yaw;
     add(robot.object);
     movers.push(robot);
   });

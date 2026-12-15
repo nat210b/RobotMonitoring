@@ -1,8 +1,29 @@
 import "server-only";
 import type { ObjectId } from "mongodb";
+import type { Db } from "mongodb";
 import { getDb } from "./mongodb";
 import { workDay, type RobotStatusInput, type RobotStatusLogEntry } from "./robotStatus";
 import type { RobotStatus } from "./robots";
+
+let indexesReady: Promise<unknown> | undefined;
+
+/**
+ * Indexes the status log is read by: the newest results of one robot (the periodic status sweep asks for each
+ * robot every few seconds, under either field name) and the results of a day. Created once per process; a
+ * no-op when they already exist.
+ */
+function ensureStatusIndexes(db: Db) {
+  const col = db.collection("robotStatus");
+  indexesReady ??= Promise.all([
+    col.createIndex({ robotID: 1, datetime: -1 }),
+    col.createIndex({ robot_id: 1, datetime: -1 }),
+    col.createIndex({ datetime: -1 }),
+  ]).catch((err) => {
+    indexesReady = undefined;
+    console.error("[robot-status] could not create indexes", err);
+  });
+  return indexesReady;
+}
 
 export class UnknownRobotError extends Error {
   constructor(robotId: string) {
@@ -41,6 +62,7 @@ export const MAINTAIN_AFTER_FAILS = 5;
  */
 export async function syncRobotStatus(robotId: string): Promise<RobotStatus | null> {
   const db = await getDb();
+  await ensureStatusIndexes(db);
   const { start, end } = workDay(Date.now());
   const latest = await db
     .collection("robotStatus")
@@ -87,7 +109,9 @@ export async function syncAllRobotStatuses(): Promise<Record<RobotStatus, number
  * PASS/FAIL counts, not just the most recent `limit` of them.
  */
 export async function listRobotStatusLog(limit = 200, since?: Date): Promise<RobotStatusLogEntry[]> {
-  let cursor = (await getDb())
+  const db = await getDb();
+  await ensureStatusIndexes(db);
+  let cursor = db
     // Existing documents name the robot `robotID` (like the robots collection); older code wrote `robot_id`.
     .collection<Omit<RobotStatusInput, "robot_id"> & { _id: ObjectId; robot_id?: string; robotID?: string }>("robotStatus")
     .find(since ? { datetime: { $gte: since } } : {})

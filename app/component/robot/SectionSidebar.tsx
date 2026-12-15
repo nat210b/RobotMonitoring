@@ -4,13 +4,12 @@ import { useMemo, useState } from "react";
 import { Badge, BarChart, Button, MiddleTruncate, Sidebar, SidebarItem, SortableList, cn } from "../ui";
 import { ROOM_LAYOUT, type RoomSection } from "../room/floorPlan";
 import type { MachineVideo } from "@/app/lib/machineVideos";
-import type { SectionImage } from "@/app/lib/sectionImages";
 import type { SectionPanorama } from "@/app/lib/sectionPanoramas";
 import type { Robot } from "@/app/lib/robots";
 import { putSectionOrder } from "@/app/lib/sectionOrder";
 import { formatCount } from "@/app/lib/formatCount";
+import { DEFAULT_YIELD_LIMITS, formatYield, trimPct, yieldTone, type YieldLimits } from "@/app/lib/yieldTone";
 import { MachineVideoPanel } from "./MachineVideoPanel";
-import { SectionImagePanel } from "./SectionImagePanel";
 import { SectionPanoramaPanel } from "./SectionPanoramaPanel";
 
 /** The 360° video panel is hidden for now; set to true to bring it (and the way into the 360° viewer) back. */
@@ -30,6 +29,10 @@ export interface SectionSidebarProps {
   section: RoomSection;
   /** Hourly PASS / FAIL of the section (or of the machine picked in its list). */
   yieldChart?: YieldChartData;
+  /** Target yield %: a dashed line on the chart (the green limit). */
+  yieldTarget?: number;
+  /** Fail-% limits that colour the yield (amber / red). */
+  yieldLimits?: YieldLimits;
   /** Today's PASS / FAIL per machine id, shown as each row's yield %. */
   machineCounts?: Record<string, { pass: number; fail: number }>;
   /** The section's machine ids in their saved order (#1 first). */
@@ -39,9 +42,9 @@ export interface SectionSidebarProps {
   /** Uploaded video of this section's machine type, if any. */
   video?: MachineVideo;
   onVideoChange: (video: MachineVideo | null) => void;
-  /** Uploaded part images of this section, one per production step, in order. */
-  images: SectionImage[];
-  onImagesChange: (images: SectionImage[]) => void;
+  /** Uploaded video of this section itself (stored under the section id), if any. */
+  sectionVideo?: MachineVideo;
+  onSectionVideoChange: (video: MachineVideo | null) => void;
   /** The section's uploaded 360° points, in order (#1 first); a wide section can have several. */
   panoramaPoints: SectionPanorama[];
   onPanoramaPointsChange: (points: SectionPanorama[]) => void;
@@ -74,14 +77,15 @@ function MachineLabel({ n, machineId, robot }: { n: number; machineId: string; r
 }
 
 /** Today's yield of one machine (pass / all inspections); "—" with no inspections today. Counts on hover. */
-function YieldPercent({ counts }: { counts?: { pass: number; fail: number } }) {
+function YieldPercent({ counts, limits }: { counts?: { pass: number; fail: number }; limits: YieldLimits }) {
   const total = counts ? counts.pass + counts.fail : 0;
+  const tone = total ? yieldTone((counts!.pass / total) * 100, limits) : null;
   return (
     <span
-      className={cn("w-9 text-right text-xs font-semibold tabular-nums", total ? "text-foreground" : "text-muted")}
+      className={cn("w-12 text-right text-xs font-semibold tabular-nums", tone === "success" ? "text-success-light" : tone === "warning" ? "text-warning" : tone === "danger" ? "text-danger" : "text-muted")}
       title={total ? `Yield today: ${counts!.pass}/${total} pass` : "No inspections today"}
     >
-      {total ? `${Math.round((counts!.pass / total) * 100)}%` : "—"}
+      {total ? `${formatYield((counts!.pass / total) * 100, 1)}%` : "—"}
     </span>
   );
 }
@@ -91,11 +95,13 @@ function YieldPercent({ counts }: { counts?: { pass: number; fail: number } }) {
  * that hour × 100) as a line on the right-hand % scale. The line skips hours without inspections and joins the
  * hours either side, so it stays connected.
  */
-function YieldChart({ data }: { data: YieldChartData }) {
+function YieldChart({ data, target, limits }: { data: YieldChartData; target: number; limits: YieldLimits }) {
   const { subject, labels, pass = [], fail = [] } = data;
   const yieldPct = useMemo(() => pass.map((p, i) => (p + fail[i] ? (p / (p + fail[i])) * 100 : null)), [pass, fail]);
   const passTotal = pass.reduce((a, b) => a + b, 0);
   const total = passTotal + fail.reduce((a, b) => a + b, 0);
+  const redBelow = 100 - limits.critFailPct;
+  const greenFrom = 100 - limits.warnFailPct;
   return (
     <section className="mt-5 flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
@@ -106,9 +112,6 @@ function YieldChart({ data }: { data: YieldChartData }) {
       </div>
       {labels && total > 0 ? (
         <>
-          <p className="text-xs text-muted">
-            Today <b className="text-sm text-foreground">{Math.round((passTotal / total) * 100)}%</b> ({passTotal}/{total} pass)
-          </p>
           <BarChart
             vertical
             height={120}
@@ -117,12 +120,19 @@ function YieldChart({ data }: { data: YieldChartData }) {
               { label: "Pass", data: pass, color: "var(--success)" },
               { label: "Fail", data: fail, color: "var(--danger)" },
             ]}
-            line={{ label: "Yield", data: yieldPct, color: "var(--brand)" }}
+            line={{ label: "Yield", data: yieldPct, color: "var(--brand)", target }}
           />
           <ul className="flex gap-3 text-[11px] text-muted" aria-hidden>
             <li className="flex items-center gap-1"><span className="size-2 bg-success" /> Pass</li>
             <li className="flex items-center gap-1"><span className="size-2 bg-danger" /> Fail</li>
             <li className="flex items-center gap-1"><span className="h-0.5 w-3 bg-brand" /> Yield %</li>
+            <li className="flex items-center gap-1"><span className="w-3 border-t border-dashed border-foreground" /> Target {trimPct(target)}%</li>
+          </ul>
+          {/* Yield colour key, from the fail-% limits in Settings → Setup. Label + colour, not colour alone. */}
+          <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted" aria-label="Yield colour legend">
+            <li className="flex items-center gap-1"><span className="size-2 bg-danger" /> Red &lt; {trimPct(redBelow)}%</li>
+            <li className="flex items-center gap-1"><span className="size-2 bg-warning" /> Amber {trimPct(redBelow)}–{trimPct(greenFrom - 0.01)}%</li>
+            <li className="flex items-center gap-1"><span className="size-2 bg-success" /> Green ≥ {trimPct(greenFrom)}%</li>
           </ul>
         </>
       ) : (
@@ -137,7 +147,7 @@ function YieldChart({ data }: { data: YieldChartData }) {
  * order (#1, #2, ...). Each section holds one machine type, and a video is stored per machine type, so the
  * section's video is its type's. "Edit order" moves machines by dragging and saves the order to the database.
  */
-export function SectionSidebar({ section, yieldChart, machineCounts, order, onOrderSaved, video, onVideoChange, images, onImagesChange, panoramaPoints, onPanoramaPointsChange, onViewPanorama, onClose, robots, onSelect, activeId, className, readOnly }: SectionSidebarProps) {
+export function SectionSidebar({ section, yieldChart, yieldTarget = 100 - DEFAULT_YIELD_LIMITS.warnFailPct, yieldLimits = DEFAULT_YIELD_LIMITS, machineCounts, order, onOrderSaved, video, onVideoChange, sectionVideo, onSectionVideoChange, panoramaPoints, onPanoramaPointsChange, onViewPanorama, onClose, robots, onSelect, activeId, className, readOnly }: SectionSidebarProps) {
   const type = ROOM_LAYOUT.find((m) => m.id === section.machineIds[0])?.type;
   // Order being edited; null when not editing.
   const [draft, setDraft] = useState<string[] | null>(null);
@@ -181,14 +191,14 @@ export function SectionSidebar({ section, yieldChart, machineCounts, order, onOr
     >
       {type && <MachineVideoPanel type={type} sectionLabel={section.label} video={video} onChange={onVideoChange} readOnly={readOnly} />}
       <div className="mt-5">
-        <SectionImagePanel sectionId={section.id} sectionLabel={section.label} images={images} onChange={onImagesChange} readOnly={readOnly} />
+        <MachineVideoPanel type={section.id} sectionLabel={section.label} video={sectionVideo} onChange={onSectionVideoChange} readOnly={readOnly} />
       </div>
       {SHOW_360_PANEL && (
         <div className="mt-5">
           <SectionPanoramaPanel sectionId={section.id} points={panoramaPoints} onChange={onPanoramaPointsChange} onView={onViewPanorama} readOnly={readOnly} />
         </div>
       )}
-      {yieldChart && <YieldChart data={yieldChart} />}
+      {yieldChart && <YieldChart data={yieldChart} target={yieldTarget} limits={yieldLimits} />}
       <section className="mt-5 flex flex-col gap-1">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-medium">Machines</h3>
@@ -236,10 +246,11 @@ export function SectionSidebar({ section, yieldChart, machineCounts, order, onOr
               <span>MACHINE</span>
               <span className="flex items-center gap-2">
                 <span className="w-10 text-center">STATUS</span>
+                <span className="w-14 text-right">TOTAL</span>
                 <span className="w-28 text-right">
                   <span className="text-success-light">PASS</span> / <span className="text-danger">FAIL</span>
                 </span>
-                <span className="w-9 text-right">YIELD</span>
+                <span className="w-12 text-right">YIELD</span>
               </span>
             </div>
             {order.map((id, index) => {
@@ -257,13 +268,14 @@ export function SectionSidebar({ section, yieldChart, machineCounts, order, onOr
                       <span className="flex w-10 justify-center">
                         <Badge tone={on ? "brand" : "danger"}>{on ? "ON" : "OFF"}</Badge>
                       </span>
+                      <span className="w-14 text-right text-xs font-semibold tabular-nums">{formatCount((counts?.pass ?? 0) + (counts?.fail ?? 0))}</span>
                       {/* PASS / FAIL in one column; w-28 fits a busy day's full pair ("123,456 / 12,345"). */}
                       <span className="w-28 text-right text-xs font-semibold whitespace-nowrap tabular-nums">
                         <span className="text-success-light">{formatCount(counts?.pass ?? 0)}</span>
                         <span className="text-muted"> / </span>
                         <span className="text-danger">{formatCount(counts?.fail ?? 0)}</span>
                       </span>
-                      <YieldPercent counts={counts} />
+                      <YieldPercent counts={counts} limits={yieldLimits} />
                     </span>
                   }
                 />

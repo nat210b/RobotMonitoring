@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { ROOM_SECTIONS } from "@/app/component/room/floorPlan";
+import { isKnownSection } from "@/app/lib/api.server";
 import { validateSectionOrder } from "@/app/lib/sectionOrder";
 import { saveSectionOrder } from "@/app/lib/sectionOrder.server";
 
@@ -9,7 +9,7 @@ import { saveSectionOrder } from "@/app/lib/sectionOrder.server";
  */
 export async function PUT(req: NextRequest, ctx: RouteContext<"/api/v1/section-orders/[sectionId]">) {
   const { sectionId } = await ctx.params;
-  if (!ROOM_SECTIONS.some((s) => s.id === sectionId)) {
+  if (!isKnownSection(sectionId)) {
     return Response.json({ error: `Unknown section "${sectionId}".` }, { status: 404 });
   }
 

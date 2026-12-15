@@ -69,7 +69,7 @@ Use semantic tokens (`text-danger`, `bg-success`, and `Badge` tones) instead of 
 - `Card` provides optional title, description, actions, and footer. `Sidebar` is a docked panel with a scrolling body. `Modal` uses a native dialog and handles focus, Escape, and inert background behavior.
 - `Toggle` is the on/off control (there is no checkbox): an angular HUD switch with `role="switch"`, a label, an optional hint, an ON/OFF readout, and sizes `md` and `sm` (dense lists). Disabled toggles fade and cannot be pressed.
 - `Modal` also takes `width` and `height` (Tailwind class literals; default width `w-[26rem]`, height up to 80% of the screen) and a `footer` pinned under the scrolling body for actions and status. It keeps a 1rem margin plus the device safe area on every side. Use it for confirmations too, not the browser's `confirm()`.
-- `StatCard` shows a spaced-out label over a large glowing number, tones `brand`, `success`, `danger`, `warning`; use it for PASS / FAIL counts.
+- `StatCard` shows a spaced-out label over a large glowing number, tones `brand`, `success`, `danger`, `warning`; use it for PASS / FAIL counts. `size="sm"` fits four across a side bar. A zoomed section's machine list shows Total / Pass / Fail / Yield per machine, the yield coloured by `app/lib/yieldTone.ts` (red below 95 %, amber 95–97.99 %, green 98 %+ by default; the two fail-% limits are edited in Settings → Setup, `YieldSetupModal`; the dashed target line on the chart sits at the green limit). `.hud-warning` is the amber counterpart of `.hud-success` / `.hud-danger`.
 - `Slideshow` loops pictures with jump cuts (no slide or fade), with Play / Pause and numbered step buttons; a single picture shows without controls, and it starts paused under `prefers-reduced-motion`. A zoomed section uses it for its part's production step images.
 - `SortableList` is a vertical list reordered by dragging: press and drag a row (mouse / pen; its buttons stay clickable) or its grip handle (touch). While a row is held, the others slide out of its way and a dashed brand outline shows the space it will drop into; Escape cancels. From the keyboard, the focused grip moves its row with the up / down arrow keys, so rows need no move buttons. Section machine order and production step images use it.
 - `Clock` is the live HUD clock (24-hour time, English date). It renders empty until mounted, so it never reads the time during render; do the same for any time-based UI to avoid prerender errors.
@@ -79,6 +79,8 @@ Use semantic tokens (`text-danger`, `bg-success`, and `Badge` tones) instead of 
 ## Machine visualization
 
 The combined-room view and assembly previews use Three.js. Reuse the existing machine components and room layout data; do not approximate calibrated machine positions or dimensions with decorative substitutes. Keep camera controls and machine overlays usable at responsive sizes.
+
+A machine that is off has a red floor in the combined room and its animation stops. It also carries a small warning icon (on `/`, `/show` and `/sample`; hidden while zoomed into a section or machine), and selecting it opens a box up and to the right saying why it is off.
 
 ## Keep this guide accurate
 

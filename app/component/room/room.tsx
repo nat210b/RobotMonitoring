@@ -44,6 +44,8 @@ type Props = {
   lockRotation?: boolean;
   /** Ids of sections with a problem; their floor highlight turns yellow. */
   zoneAlerts?: readonly string[];
+  /** Ids of machines that are off; the floor under each turns red. */
+  offIds?: readonly string[];
   /** Lamp to light per machine id (see MachineViewer). */
   lamps?: Record<string, LampColor | undefined>;
   /** Section (ROOM_SECTIONS id) the camera is zoomed in on; null = whole room. */
@@ -56,7 +58,7 @@ type Props = {
 };
 
 /** 3D view of the whole robot combined room with every machine in place. */
-export default function Room({ height = 640, fill = false, autoRotate = false, idleRotateMs, animate = true, onSelect, selectedId, badges, showZones = true, view, lockRotation, lamps, zoneAlerts, focusZoneId, focusMachineId, onZoneSelect, className }: Props) {
+export default function Room({ height = 640, fill = false, autoRotate = false, idleRotateMs, animate = true, onSelect, selectedId, badges, showZones = true, view, lockRotation, lamps, offIds, zoneAlerts, focusZoneId, focusMachineId, onZoneSelect, className }: Props) {
   return (
     <MachineViewer
       create={createRoom}
@@ -68,7 +70,7 @@ export default function Room({ height = 640, fill = false, autoRotate = false, i
       viewDistance={2.9}
       cameraDirection={ROOM_CAMERA}
       viewShift={ROOM_SHIFT}
-      hoverPad={ROOM.tile}
+      hoverPad={ROOM.tile / 4}
       onSelect={onSelect}
       selectedId={selectedId}
       badges={badges}
@@ -77,6 +79,7 @@ export default function Room({ height = 640, fill = false, autoRotate = false, i
       view={view}
       lockRotation={lockRotation}
       lamps={lamps}
+      offIds={offIds}
       zoneAlerts={zoneAlerts}
       focusZoneId={focusZoneId}
       focusMachineId={focusMachineId}

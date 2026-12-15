@@ -122,10 +122,12 @@ MONGODB_DB=robot_monitoring
 PORT=3333
 ```
 
-`npm run deploy` copies this file into the deploy folder. You can also edit `deploy\.env` on the server
-later; restart the service afterwards.
+`npm run deploy` copies the settings from this file into `deploy\package\.env` and the zip (only the keys listed in
+`.env.example`; other secrets in your `.env` are left out). On the server, `update.ps1` copies it only when the
+app folder has no `.env` yet, so an update never overwrites the server's own. You can edit `.env` in the app
+folder on the server later; restart the service afterwards.
 
-### 4. Build the deploy folder
+### 4. Build the package
 
 On the build machine:
 
@@ -134,14 +136,26 @@ npm install
 npm run deploy
 ```
 
-This builds the app and writes a self-contained `deploy` folder (server, static files, `.env`,
-`start.mjs`). The host does not need `npm install`. `deploy\.env` contains the database password, so
-keep the folder private.
+This builds the app and writes `deploy\`:
 
-### 5. Copy to the server and test
+| Path | What it is |
+| --- | --- |
+| `deploy\package\` | The build: standalone server, `node_modules`, static files, `start.mjs`, and `.env` |
+| `deploy\update.ps1` | The update script (backup, copy, restart, rollback) |
+| `deploy\update-robot-monitoring-<yyyy-mm-dd>.zip` | `update.ps1` + `package\` (including `.env`): this is what you copy to the server |
 
-1. Copy the `deploy` folder to the server, for example to `D:\apps\robot-monitoring`.
-2. Open a terminal in that folder and run `npm start`. It prints the addresses to use:
+The zip holds only the build, the script and `.env`: no service XML, no README. The host does not need
+`npm install`. The `.env` contains the database password, so send the zip only to the servers and delete it
+afterwards.
+
+### 5. First install: copy to the server and test
+
+1. Copy the zip to the server and extract it, for example into `D:\apps\robot-monitoring-setup\`.
+2. Create the app folder (for example `D:\apps\robot-monitoring`) and copy **the contents of `package\`**
+   into it, so `server.js`, `start.mjs` and `.next` sit directly in the app folder.
+3. The `.env` is already inside `package\`, so it is copied with the rest. Check its `MONGODB_URI` fits
+   this server (`127.0.0.1` only if MongoDB runs on the same machine), or edit it.
+4. Open a terminal in the app folder and run `npm start`. It prints the addresses to use:
 
    ```text
    Robot Monitoring starting on port 3333
@@ -149,9 +163,9 @@ keep the folder private.
      LAN:   http://192.168.1.20:3333
    ```
 
-3. Open `http://localhost:3333/api/v1/health`. It should answer `{"ok":true,"database":"robot_monitoring",...}`.
+5. Open `http://localhost:3333/api/v1/health`. It should answer `{"ok":true,"database":"robot_monitoring",...}`.
    An `"ok":false` answer shows the MongoDB error (wrong password, MongoDB not running, blocked port).
-4. Stop it with `Ctrl+C`.
+6. Stop it with `Ctrl+C`.
 
 ### 6. Allow LAN access through the firewall
 
@@ -218,36 +232,82 @@ and `.\RobotMonitoring.exe uninstall` (stop it first). After changing the XML, r
 
 ### Updating to a new version (with backup)
 
-`npm run deploy` puts an `update.ps1` script in the deploy folder. It updates the server in one step:
+An update is only the zip: `update.ps1` and the `package\` build. It never touches the service
+XML, the WinSW `.exe`, `logs\`, `releases\` or the server's own `.env` (the `.env` in the zip is used only
+when the app folder has none). It does this:
 
-1. stops the service;
-2. backs up the current app folder to `D:\apps\robot-monitoring-backups\backup-<date>-<time>`;
-3. copies the new version in, keeping the server's own `.env`, and removes files the new version no longer has;
-4. starts the service and waits up to 60 s for the app to answer;
-5. if it does not answer, restores the backup and starts the previous version again;
-6. keeps the 5 newest backups and deletes older ones.
+1. finds its paths (see below) and shows them;
+2. stops the service;
+3. backs up the files and folders it is about to replace, to `<root>_backups\backup-<date>-<time>`;
+4. copies the new build in (only what is in `package\`; folders are mirrored, so files the new version no
+   longer has are removed);
+5. starts the service and waits up to 60 s for the app to answer;
+6. if it does not answer, restores the backup and starts the previous version again;
+7. keeps the 5 newest backups.
 
-To update:
+#### Update steps
 
-1. On the build machine: `npm run deploy`.
-2. Copy the new `deploy` folder to the server, **somewhere other than the app folder** (for example
-   `D:\apps\robot-monitoring-new`).
-3. In that folder, open PowerShell as Administrator and run:
+1. On the build machine: `npm run deploy`, then copy `deploy\update-robot-monitoring-<yyyy-mm-dd>.zip`
+   to the server.
+2. Extract the **whole zip** into one folder, so `update.ps1` sits next to `package\`. Where that folder
+   goes decides how the script finds the app:
+
+   | Server layout | Extract into |
+   | --- | --- |
+   | Has a `releases\` folder (robot room PC) | `<project>\releases\<release name>\` |
+   | No `releases\` folder (Server 35) | `<project>\update-robot-monitoring-<yyyy-mm-dd>\` (the name must start with `update-`) |
+
+   `<project>` is the folder that holds the service files, for example `D:\Robotroom_F9` on Server 35.
+3. Open PowerShell as Administrator **in the folder you extracted into**.
+4. Check first. This changes nothing:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\update.ps1 -CheckOnly
+   ```
+
+   Read the `Root`, `App folder`, `Service`, `Port` and `Installed` lines, and make sure there is no
+   `PROBLEM` line. `Installed` / `New` show the running and the new version.
+5. Update:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\update.ps1
    ```
 
    `-ExecutionPolicy Bypass` lets this one script run without changing the server's execution policy.
-   The defaults match the folders in this guide; if yours differ, pass them, for example:
+6. Check the result: `http://localhost:<port>/api/v1/health` answers `"ok":true`, then open the app from
+   another PC with `Ctrl+F5` and look at **Version** and **Build ID** in the settings (gear) drawer.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\update.ps1 -AppDir "D:\apps\robot-monitoring" `
-     -ServiceExe "C:\services\RobotMonitoring\RobotMonitoring.exe" -BackupRoot "D:\apps\robot-monitoring-backups" -Keep 5
-   ```
+#### How the script finds its paths
 
-To go back to an earlier version by hand: stop the service, then
-`robocopy "D:\apps\robot-monitoring-backups\backup-<date>-<time>" "D:\apps\robot-monitoring" /MIR`, then start it.
+- **Root** is the folder above `releases\`, or the folder above `update-*\`.
+- **Service XML** is the one `.xml` containing `<service>` under Root (`releases`, `node_modules`, `logs`
+  and `.next` are skipped). The service `.exe` is the file with the same name.
+- **App folder** is the XML's `<workingdirectory>`, **Port** is the XML's `PORT` (else `.env`), and
+  **backups** go to `<Root>_backups`.
+
+If a path is wrong, give only the one that is wrong and try `-CheckOnly` again:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\update.ps1 -CheckOnly `
+  -Root "D:\Robotroom_F9" -AppDir "D:\Robotroom_F9" -ServiceExe "D:\Robotroom_F9\RobotMonitoring.exe"
+```
+
+Other parameters: `-BackupRoot <folder>`, `-Keep <n>` (backups to keep, default 5), `-WaitSeconds <n>`.
+
+#### If something goes wrong
+
+| Message | Fix |
+| --- | --- |
+| `No package\server.js next to update.ps1` | Extract the zip again into one folder; do not nest the folders |
+| `not under <root>\releases\<release>\ or <root>\update-*\` | Move the folder there, or pass `-Root` |
+| `No server.js in the app folder` | Pass `-AppDir`. For a first install use "First install" above, since the script only updates |
+| `Service wrapper not found` / `More than one service XML` | Pass `-ServiceExe` |
+| `Run this script as Administrator` | Open PowerShell with Run as administrator |
+| The script rolled back | Read the service logs and check `.env`; the previous version is running again |
+
+To go back to an earlier version by hand: stop the service, copy the files from
+`<Root>_backups\backup-<date>-<time>` back into the app folder with `robocopy "<backup>" "<app folder>" /E`
+(use `/E`, never `/MIR`), then start the service.
 
 ### Without WinSW (Task Scheduler)
 

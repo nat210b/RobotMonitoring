@@ -42,6 +42,7 @@ export function RobotForm({ id, machineId, robot, onSaved, onSavingChange, secti
     robotName: robot?.robotName ?? "",
     robotStatus: robot?.robotStatus ?? DEFAULT_ROBOT_STATUS,
     desc: robot?.desc ?? "",
+    remark: robot?.remark ?? "",
   };
   const [values, setValues] = useState<RobotInput>(initial);
   const [errors, setErrors] = useState<RobotInputErrors>({});
@@ -157,6 +158,16 @@ export function RobotForm({ id, machineId, robot, onSaved, onSavingChange, secti
         value={values.robotStatus}
         onChange={(e) => set("robotStatus", e.target.value as RobotInput["robotStatus"])}
         error={errors.robotStatus}
+      />
+      <Input
+        label="Remark"
+        value={values.remark}
+        maxLength={ROBOT_LIMITS.remark}
+        onChange={(e) => set("remark", e.target.value)}
+        error={errors.remark}
+        hint="Why the machine is off. Shown over the machine while it is off."
+        placeholder="e.g. Waiting for spare part"
+        autoComplete="off"
       />
       <Textarea
         label="Description"

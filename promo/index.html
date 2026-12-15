@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Robot Monitoring Promo</title>
+<style>
+  :root{--bg:#0a1420;--bg2:#0e1d2e;--brand:#38b6f0;--brand2:#7fd6ff;--pass:#22c55e;--fail:#ef4444;--warn:#f59e0b;--idle:#8a97a8;--ink:#e8f3fb;--mute:#8fa6ba}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg);font-family:"Segoe UI","Inter",system-ui,sans-serif;color:var(--ink)}
+  #stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#10263b 0%,var(--bg) 70%)}
+  .abs{position:absolute}
+  .scene{position:absolute;inset:0;display:none}
+  #grid{position:absolute;inset:-120px;background-image:linear-gradient(rgba(56,182,240,.10) 1px,transparent 1px),linear-gradient(90deg,rgba(56,182,240,.10) 1px,transparent 1px);background-size:60px 60px}
+  #vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%);pointer-events:none}
+  .hud{letter-spacing:.32em;text-transform:uppercase;font-weight:700}
+  .title{font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+  .mask{overflow:hidden;display:block}
+  .mask>span{display:block;will-change:transform}
+  .chip{display:inline-flex;align-items:center;gap:14px;padding:14px 26px;border-radius:12px;font-weight:700;letter-spacing:.18em;font-size:26px;border:2px solid;background:rgba(10,20,32,.7);backdrop-filter:blur(4px)}
+  .chip i{width:16px;height:16px;border-radius:50%;display:block}
+  .shot{position:absolute;background-repeat:no-repeat;transform-origin:0 0;border-radius:14px;border:2px solid rgba(56,182,240,.5);box-shadow:0 30px 120px rgba(0,0,0,.6),0 0 60px rgba(56,182,240,.25)}
+  .card{position:absolute;width:560px;height:150px;border-radius:16px;border:2px solid rgba(56,182,240,.45);background:linear-gradient(135deg,rgba(18,40,60,.9),rgba(10,22,34,.9));padding:28px 32px 0 150px}
+  .card h3{font-size:34px;letter-spacing:.06em;text-transform:uppercase}
+  .card p{font-size:23px;color:var(--mute);margin-top:8px}
+  .card svg{position:absolute;left:34px;top:30px;width:90px;height:90px}
+  .tag{position:absolute;font-weight:700;font-size:26px;letter-spacing:.14em;padding:10px 18px;border-radius:8px;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="grid"></div>
+  <svg id="parts" class="abs" style="left:0;top:0" width="1920" height="1080"></svg>
+
+  <!-- S1 intro -->
+  <div class="scene" id="s1">
+    <svg class="abs" id="ring" style="left:810px;top:150px" width="300" height="300" viewBox="0 0 300 300">
+      <circle cx="150" cy="150" r="138" fill="none" stroke="rgba(56,182,240,.25)" stroke-width="2"/>
+      <circle id="ringA" cx="150" cy="150" r="138" fill="none" stroke="#38b6f0" stroke-width="4" stroke-linecap="round" stroke-dasharray="867" stroke-dashoffset="867" transform="rotate(-90 150 150)"/>
+      <circle id="ringB" cx="150" cy="150" r="118" fill="none" stroke="#7fd6ff" stroke-width="2" stroke-dasharray="6 14" opacity=".7"/>
+    </svg>
+    <img id="logo1" class="abs" src="cp-monogram.svg" style="left:860px;top:200px;width:200px;height:200px">
+    <div class="abs hud" id="s1a" style="left:0;width:1920px;top:500px;text-align:center;font-size:28px;color:var(--brand)">CP-Innovation &nbsp;·&nbsp; AI Team presents</div>
+    <div class="abs title" style="left:0;width:1920px;top:560px;text-align:center;font-size:150px;line-height:1.05">
+      <span class="mask"><span id="s1t1">Robot</span></span>
+    </div>
+    <div class="abs title" style="left:0;width:1920px;top:700px;text-align:center;font-size:150px;line-height:1.05;color:var(--brand)">
+      <span class="mask"><span id="s1t2">Monitoring</span></span>
+    </div>
+    <div class="abs hud" id="s1b" style="left:0;width:1920px;top:900px;text-align:center;font-size:30px;color:var(--mute)">The futuristic dashboard for your robotic room</div>
+  </div>
+
+  <!-- S2 hero -->
+  <div class="scene" id="s2">
+    <div class="abs title" style="left:110px;top:90px;font-size:72px;line-height:1.05;width:760px">
+      <span class="mask"><span id="s2t1">See the whole</span></span>
+      <span class="mask"><span id="s2t2" style="color:var(--brand)">factory floor</span></span>
+      <span class="mask"><span id="s2t3">in live 3D</span></span>
+    </div>
+    <div class="abs" id="s2c1" style="left:110px;top:420px"><span class="chip" style="color:var(--brand);border-color:var(--brand)">33 MACHINES</span></div>
+    <div class="abs" id="s2c2" style="left:110px;top:520px"><span class="chip" style="color:var(--pass);border-color:var(--pass)">11 SECTIONS</span></div>
+    <div class="abs" id="s2c3" style="left:110px;top:620px"><span class="chip" style="color:var(--warn);border-color:var(--warn)">ISO · TOP · FREE CAMERA</span></div>
+    <div id="s2img" class="shot" style="left:900px;top:150px;width:930px;height:790px"><div id="s2still" style="position:absolute;top:0;left:0;bottom:0;width:926px;border-radius:12px 0 0 12px;background:url(dark.png) -366px -75px/1613px 907px no-repeat"></div><div id="s2rot" style="position:absolute;inset:0;overflow:hidden;border-radius:12px;display:none"></div></div>
+    <svg class="abs" id="s2pings" style="left:0;top:0" width="1920" height="1080"></svg>
+  </div>
+
+  <!-- S3 zoom -->
+  <div class="scene" id="s3">
+    <div id="s3img" class="abs" style="left:0;top:0;width:1920px;height:1080px;background:url(dark.png) 0 0/1920px 1080px;transform-origin:0 0"></div>
+    <div class="abs" style="inset:0;background:linear-gradient(90deg,rgba(8,16,26,.94) 0%,rgba(8,16,26,.8) 42%,transparent 68%)"></div>
+    <div class="abs title" style="left:110px;top:330px;font-size:68px;line-height:1.08;width:900px">
+      <span class="mask"><span id="s3t1">Click a machine.</span></span>
+      <span class="mask"><span id="s3t2" style="color:var(--brand)">The camera flies in.</span></span>
+    </div>
+    <div class="abs" id="s3p" style="left:110px;top:640px;font-size:34px;color:var(--mute);width:760px;line-height:1.4">Select any machine in a section and zoom straight to it — with a clear frame around your selection.</div>
+    <svg class="abs" id="s3ret" style="left:0;top:0" width="1920" height="1080"></svg>
+  </div>
+
+  <!-- S4 status -->
+  <div class="scene" id="s4">
+    <div class="abs title" style="left:110px;top:90px;font-size:84px;line-height:1.05;width:1000px">
+      <span class="mask"><span id="s4t1">Status you can</span></span>
+      <span class="mask"><span id="s4t2" style="color:var(--brand)">read at a glance</span></span>
+    </div>
+    <div id="s4img" class="shot" style="left:110px;top:330px;width:480px;height:640px;background-image:url(dark.png);background-size:2112px 1188px;background-position:-12px -90px"></div>
+    <div class="abs" id="s4chips" style="left:700px;top:340px;display:grid;grid-template-columns:repeat(2,auto);gap:22px 22px;justify-content:start">
+      <span class="chip" style="color:var(--pass);border-color:var(--pass)"><i style="background:var(--pass)"></i>PASS</span>
+      <span class="chip" style="color:var(--fail);border-color:var(--fail)"><i style="background:var(--fail)"></i>FAIL</span>
+      <span class="chip" style="color:var(--warn);border-color:var(--warn)"><i style="background:var(--warn)"></i>WARNING</span>
+      <span class="chip" style="color:var(--idle);border-color:var(--idle)"><i style="background:var(--idle)"></i>IDLE</span>
+    </div>
+    <svg class="abs" id="s4chart" style="left:700px;top:560px" width="1120" height="430" viewBox="0 0 1120 430"></svg>
+  </div>
+
+  <!-- S4b offline -->
+  <div class="scene" id="so">
+    <div class="abs title" style="left:110px;top:110px;font-size:66px;line-height:1.1;width:760px">
+      <span class="mask"><span id="sot1">Machine offline?</span></span>
+      <span class="mask"><span id="sot2" style="color:var(--fail)">You will know.</span></span>
+    </div>
+    <div class="abs" id="soc1" style="left:110px;top:380px"><span class="chip" style="color:var(--fail);border-color:var(--fail)"><i style="background:var(--fail)"></i>OFFLINE</span></div>
+    <div class="abs" id="soc2" style="left:110px;top:490px"><span class="chip" style="color:var(--idle);border-color:var(--idle)"><i style="background:var(--idle)"></i>MODEL STOPS MOVING</span></div>
+    <div class="abs" id="soc3" style="left:110px;top:600px"><span class="chip" style="color:var(--fail);border-color:var(--fail)"><i style="background:var(--fail)"></i>FLOOR TURNS RED</span></div>
+    <div class="abs" id="sop" style="left:110px;top:740px;font-size:30px;color:var(--mute);width:700px;line-height:1.4">The reason is shown on the machine, so the team sees what happened and where.</div>
+    <div id="soimg" class="shot" style="left:900px;top:150px;width:930px;height:820px;background-image:url(offline.png);background-size:1879.6px 1057.3px;background-position:-445.4px -186px;border-color:rgba(239,68,68,.6)"></div>
+    <div class="tag" id="sotag" style="left:930px;top:890px;background:var(--fail);color:#fff">● OFFLINE · MODEL STOPPED</div>
+  </div>
+
+  <!-- S5 features -->
+  <div class="scene" id="s5">
+    <div class="abs title" style="left:110px;top:90px;font-size:84px;line-height:1.05;width:1200px">
+      <span class="mask"><span id="s5t1">Everything your team</span></span>
+      <span class="mask"><span id="s5t2" style="color:var(--brand)">needs, in one view</span></span>
+    </div>
+    <div class="card" id="f1" style="left:110px;top:360px"><svg viewBox="0 0 90 90" fill="none" stroke="#38b6f0" stroke-width="4" stroke-linecap="round"><rect x="10" y="50" width="12" height="28"/><rect x="34" y="32" width="12" height="46"/><rect x="58" y="14" width="12" height="64"/></svg><h3>Section yield</h3><p>Pass, fail and yield per section</p></div>
+    <div class="card" id="f2" style="left:700px;top:360px"><svg viewBox="0 0 90 90" fill="none" stroke="#22c55e" stroke-width="4" stroke-linecap="round"><ellipse cx="45" cy="45" rx="34" ry="14"/><ellipse cx="45" cy="45" rx="14" ry="34"/><circle cx="45" cy="45" r="6" fill="#22c55e"/></svg><h3>360° views</h3><p>Look around every work area</p></div>
+    <div class="card" id="f3" style="left:110px;top:560px"><svg viewBox="0 0 90 90" fill="none" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="22" width="70" height="46" rx="6"/><path d="M38 34 L56 45 L38 56 Z" fill="#f59e0b"/></svg><h3>Machine videos</h3><p>One clip per machine type</p></div>
+    <div class="card" id="f4" style="left:700px;top:560px"><svg viewBox="0 0 90 90" fill="none" stroke="#7fd6ff" stroke-width="4" stroke-linecap="round"><circle cx="45" cy="45" r="30"/><path d="M45 15 A30 30 0 0 1 45 75 Z" fill="#7fd6ff"/></svg><h3>Dark &amp; light</h3><p>Pick the theme that suits the room</p></div>
+    <div class="card" id="f5" style="left:110px;top:760px"><svg viewBox="0 0 90 90" fill="none" stroke="#ef4444" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M45 12 L80 74 H10 Z"/><path d="M45 36 V54"/><circle cx="45" cy="64" r="1" fill="#ef4444"/></svg><h3>Section alerts</h3><p>Failing machines raise the section</p></div>
+    <div class="card" id="f6" style="left:700px;top:760px"><svg viewBox="0 0 90 90" fill="none" stroke="#38b6f0" stroke-width="4" stroke-linecap="round"><rect x="12" y="14" width="66" height="50" rx="6"/><path d="M30 78 H60 M45 64 V78"/></svg><h3>Show mode</h3><p>A clean full-screen show view</p></div>
+    <div class="abs" id="s5img" style="left:1320px;top:360px;width:500px;height:560px;border-radius:14px;border:2px solid rgba(56,182,240,.5);overflow:hidden;box-shadow:0 30px 120px rgba(0,0,0,.6),0 0 60px rgba(56,182,240,.25)">
+      <div class="abs" style="inset:0;background:url(dark.png) -430px -90px/1700px 956px no-repeat"></div>
+      <div class="abs" id="s5light" style="inset:0;background:url(light.png) -430px -90px/1700px 956px no-repeat;clip-path:inset(0 100% 0 0)"></div>
+      <div class="abs" id="s5bar" style="top:0;bottom:0;width:4px;background:#fff;box-shadow:0 0 20px #fff;left:0"></div>
+    </div>
+  </div>
+
+  <!-- S6 outro -->
+  <div class="scene" id="s6">
+    <svg class="abs" id="ring6" style="left:810px;top:130px" width="300" height="300" viewBox="0 0 300 300">
+      <circle cx="150" cy="150" r="138" fill="none" stroke="rgba(56,182,240,.25)" stroke-width="2"/>
+      <circle id="ring6A" cx="150" cy="150" r="138" fill="none" stroke="#38b6f0" stroke-width="4" stroke-linecap="round" stroke-dasharray="867" stroke-dashoffset="867" transform="rotate(-90 150 150)"/>
+    </svg>
+    <img id="logo6" class="abs" src="cp-monogram.svg" style="left:860px;top:180px;width:200px;height:200px">
+    <div class="abs title" style="left:0;width:1920px;top:470px;text-align:center;font-size:112px;line-height:1.05"><span class="mask"><span id="s6t1">Monitor smarter.</span></span></div>
+    <div class="abs title" style="left:0;width:1920px;top:600px;text-align:center;font-size:112px;line-height:1.05;color:var(--brand)"><span class="mask"><span id="s6t2">Respond faster.</span></span></div>
+    <div class="abs hud" id="s6a" style="left:0;width:1920px;top:810px;text-align:center;font-size:34px;color:var(--ink)">Robot Monitoring Dashboard</div>
+    <div class="abs hud" id="s6b" style="left:0;width:1920px;top:880px;text-align:center;font-size:26px;color:var(--brand)">Built by CP-Innovation · AI Team</div>
+  </div>
+
+  <div id="vig"></div>
+  <div class="abs hud" id="hudTL" style="left:50px;top:36px;font-size:18px;color:var(--brand)">● REC &nbsp; ROBOT MONITORING</div>
+  <div class="abs hud" id="hudTR" style="right:50px;top:36px;font-size:18px;color:var(--mute)">CP-INNOVATION · AI TEAM</div>
+  <div class="abs" style="left:50px;right:50px;bottom:34px;height:4px;background:rgba(56,182,240,.18)"><div id="prog" style="height:100%;width:0;background:var(--brand);box-shadow:0 0 12px var(--brand)"></div></div>
+</div>
+
+<script>
+const D = 40.7;
+const $ = id => document.getElementById(id);
+const clamp = (x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const p = (t,a,b)=>clamp((t-a)/(b-a));
+const eo = x=>1-Math.pow(1-x,3);
+const eio = x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const eob = x=>{const c=1.70158,d=c+1;return 1+d*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+const lerp=(a,b,x)=>a+(b-a)*x;
+const NS="http://www.w3.org/2000/svg";
+
+// scene windows
+const SC = [["s1",0,5],["s2",5,16.2],["s3",16.2,22.2],["s4",22.2,27.2],["so",27.2,32.7],["s5",32.7,37.2],["s6",37.2,40.7]];
+
+// floating particles (deterministic)
+const parts = $("parts");
+let seed=7; const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+const P = Array.from({length:46},()=>({x:rnd()*1920,y:rnd()*1080,r:1+rnd()*2.6,s:10+rnd()*30,ph:rnd()*6.28}));
+P.forEach(o=>{const c=document.createElementNS(NS,"circle");c.setAttribute("r",o.r);c.setAttribute("fill","#7fd6ff");parts.appendChild(c);o.el=c});
+
+// build s2 pings (screen coords inside s2img: image offset -880,-150 at scale 1.125 -> 2160/1920)
+const pings=[[884,206,"GEAR CLUSTER"],[1165,383,"UPG"],[723,513,"PHOTO TRAY"],[1108,651,"PICK DRIVE"],[940,688,"PAD ELASTOMER"]];
+const S2K=1613/1920;
+const s2p=$("s2pings");
+pings.forEach((q,i)=>{
+  const x=900+q[0]*S2K-366, y=150+q[1]*S2K-75;
+  q.x=x;q.y=y;
+  const g=document.createElementNS(NS,"g");g.setAttribute("opacity","0");
+  g.innerHTML=`<circle class="pr" cx="${x}" cy="${y}" r="10" fill="none" stroke="#22c55e" stroke-width="3"/><circle cx="${x}" cy="${y}" r="8" fill="#22c55e"/>`;
+  s2p.appendChild(g);q.g=g;q.pr=g.firstChild;
+});
+
+// s4 chart
+const ch=$("s4chart");
+ch.innerHTML=`<text id="s4chlbl" opacity="0" x="0" y="22" fill="#8fa6ba" font-size="22" letter-spacing="4" font-weight="700">OUTPUT PER HOUR</text>`;
+const BARS=[.38,.55,.46,.72,.64,.88,.78,.95,.7,.6];
+BARS.forEach((v,i)=>{
+  const r=document.createElementNS(NS,"rect");
+  r.setAttribute("x",i*108+6);r.setAttribute("width",64);r.setAttribute("rx",6);
+  r.setAttribute("fill",i===7?"#22c55e":"#38b6f0");ch.appendChild(r);BARS[i]={v,r};
+});
+const base=document.createElementNS(NS,"rect");base.setAttribute("x",0);base.setAttribute("y",412);base.setAttribute("width",1120);base.setAttribute("height",3);base.setAttribute("fill","rgba(56,182,240,.5)");ch.appendChild(base);
+
+// s2 rotation: frames of a real screen recording of the app (rotate / ISO / TOP / FREE), shown from ROT_START
+const ROT_N=247, ROT_START=3.0, ROT_FPS=30; // 247 frames of the screen recording (use ver2.mp4): auto-spin then tilt to top, played 2x at 30 fps, time-interpolated
+const rotBox=$("s2rot"), rotImgs=[];
+for(let i=0;i<ROT_N;i++){const im=document.createElement("img");im.src=`rot/f${String(i).padStart(3,"0")}.jpg`;im.style.cssText="position:absolute;top:-1.2%;left:-.6%;width:100.6%;height:101.2%;object-fit:cover;display:none";rotBox.appendChild(im);rotImgs.push(im)}
+let rotShown=-1;
+window.rotReady=()=>rotImgs.every(i=>i.complete&&i.naturalWidth>0);
+
+// s3 reticle
+const ret=$("s3ret");
+ret.innerHTML=`<g id="rg" opacity="0">
+ <path id="rb1" fill="none" stroke="#7fd6ff" stroke-width="6" stroke-linecap="square"/>
+ <rect id="rfill" fill="rgba(56,182,240,.10)"/>
+ <g id="rtag"><rect fill="#38b6f0" rx="6"/><text fill="#06121d" font-weight="800" font-size="26" letter-spacing="3" font-family="Segoe UI,Inter,sans-serif">SELECTED</text></g>
+</g>`;
+
+function maskIn(el,x){ el.style.transform=`translateY(${(1-eo(clamp(x)))*110}%)`; }
+
+function frame(t){
+  // grid + particles + hud
+  $("grid").style.transform=`translate(${-(t*18)%60}px,${-(t*10)%60}px)`;
+  P.forEach(o=>{o.el.setAttribute("cx",(o.x+Math.sin(t*.4+o.ph)*30)%1920);o.el.setAttribute("cy",((o.y-t*o.s)%1080+1080)%1080);o.el.setAttribute("opacity",.15+.35*Math.abs(Math.sin(t+o.ph)))});
+  $("prog").style.width=(t/D*100)+"%";
+  $("hudTL").style.opacity=t>0.8?1:0;$("hudTR").style.opacity=t>0.8?1:0;
+
+  SC.forEach(([id,a,b])=>{
+    const el=$(id);
+    if(t<a-.001||t>b+.001){el.style.display="none";return}
+    el.style.display="block";
+    const inn=id==="s1"?1:p(t,a,a+.5), out=id==="s6"?1:1-p(t,b-.5,b);
+    el.style.opacity=Math.min(inn,out);
+  });
+
+  // S1
+  if(t<=5){
+    const r=p(t,0,1.8);
+    $("ringA").setAttribute("stroke-dashoffset",867*(1-eio(r)));
+    $("ringB").setAttribute("transform",`rotate(${t*40} 150 150)`);
+    $("ring").style.transform=`scale(${1+.04*Math.sin(t*2)})`;
+    $("logo1").style.transform=`scale(${eob(p(t,.3,1.4))}) `;$("logo1").style.opacity=p(t,.3,.8);
+    $("s1a").style.opacity=eo(p(t,1.2,2));
+    maskIn($("s1t1"),p(t,1.5,2.3));maskIn($("s1t2"),p(t,1.8,2.6));
+    $("s1b").style.opacity=eo(p(t,2.8,3.6));$("s1b").style.transform=`translateY(${(1-eo(p(t,2.8,3.6)))*20}px)`;
+  }
+  // S2
+  if(t>=5&&t<=16.2){
+    const l=t-5;
+    maskIn($("s2t1"),p(l,.3,1));maskIn($("s2t2"),p(l,.5,1.2));maskIn($("s2t3"),p(l,.7,1.4));
+    [["s2c1",1.6],["s2c2",2.0],["s2c3",2.4]].forEach(([id,a])=>{const x=eo(p(l,a,a+.6));$(id).style.opacity=x;$(id).style.transform=`translateX(${(1-x)*-80}px)`});
+    const x=eo(p(l,.2,1.6));
+    $("s2img").style.opacity=x;
+    $("s2img").style.transform=`perspective(1600px) rotateY(${(1-x)*-35}deg) translateX(${(1-x)*300}px) translateY(${Math.sin(l*1.1)*8}px) scale(${.9+.1*x})`;
+    $("s2img").style.transformOrigin="0 50%";
+    {const w=lerp(930,1000,eio(p(l,ROT_START-.5,ROT_START)));$("s2img").style.width=w+"px";$("s2still").style.display=l>=ROT_START?"none":"block"}
+    const ri=l>=ROT_START?Math.min(ROT_N-1,Math.floor((l-ROT_START)*ROT_FPS)):-1;
+    if(ri!==rotShown){rotBox.style.display=ri>=0?"block":"none";if(rotShown>=0)rotImgs[rotShown].style.display="none";if(ri>=0)rotImgs[ri].style.display="block";rotShown=ri}
+    pings.forEach((q,i)=>{
+      const a=2.4+i*.45, s=p(l,a,a+.4);
+      q.g.setAttribute("opacity",eo(s)*(l<5.5?1:0)*(1-p(l,ROT_START-.2,ROT_START+.2)));
+      const k=((l-a)%1.4+1.4)%1.4/1.4;
+      q.pr.setAttribute("r",10+36*k);q.pr.setAttribute("opacity",1-k);
+    });
+  }
+  // S3
+  if(t>=16.2&&t<=22.2){
+    const l=t-16.2, z=eio(p(l,.6,3.4));
+    const K=2.7, fx=1124, fy=441; // focus point in screenshot coords
+    const sc=lerp(1,K,z);
+    const tx=lerp(0,1500-fx*K,z), ty=lerp(0,540-fy*K,z);
+    // keep a gentle drift after zoom
+    const dx=Math.sin(l*.7)*10*z, dy=Math.cos(l*.6)*8*z;
+    $("s3img").style.transform=`translate(${tx+dx}px,${ty+dy}px) scale(${sc})`;
+    maskIn($("s3t1"),p(l,.2,.9));maskIn($("s3t2"),p(l,.4,1.1));
+    $("s3p").style.opacity=eo(p(l,1.2,2));
+    // reticle around focus
+    const cx=1500+dx, cy=540+dy, w=lerp(460,330,eo(p(l,3.4,4.4))), h=w*.82;
+    const a=eo(p(l,3.3,4.2));
+    const g=$("rg");g.setAttribute("opacity",a);
+    const x0=cx-w/2,y0=cy-h/2,x1=cx+w/2,y1=cy+h/2,c=56;
+    $("rb1").setAttribute("d",`M${x0},${y0+c} V${y0} H${x0+c} M${x1-c},${y0} H${x1} V${y0+c} M${x1},${y1-c} V${y1} H${x1-c} M${x0+c},${y1} H${x0} V${y1-c}`);
+    $("rb1").setAttribute("transform",`translate(${cx} ${cy}) scale(${1+(1-a)*.6}) translate(${-cx} ${-cy})`);
+    const rf=$("rfill");rf.setAttribute("x",x0);rf.setAttribute("y",y0);rf.setAttribute("width",w);rf.setAttribute("height",h);
+    const tg=$("rtag");tg.setAttribute("transform",`translate(${x0},${y1+14})`);
+    tg.firstChild.setAttribute("width",190);tg.firstChild.setAttribute("height",42);
+    tg.lastChild.setAttribute("x",14);tg.lastChild.setAttribute("y",30);
+    tg.setAttribute("opacity",eo(p(l,4.1,4.7)));
+  }
+  // S4
+  if(t>=22.2&&t<=27.2){
+    const l=t-22.2;
+    maskIn($("s4t1"),p(l,.2,.9));maskIn($("s4t2"),p(l,.4,1.1));
+    const x=eo(p(l,.5,1.6));$("s4img").style.opacity=x;$("s4img").style.transform=`translateY(${(1-x)*80}px)`;
+    // highlight scan across panel
+    $("s4chips").style.opacity=1;
+    [...$("s4chips").children].forEach((c,i)=>{const k=eob(p(l,1.2+i*.25,1.8+i*.25));c.style.transform=`scale(${k})`;c.style.opacity=clamp(k*2)});
+    $("s4chlbl").setAttribute("opacity",eo(p(l,2.5,3.0)));
+    BARS.forEach((b,i)=>{const k=eo(p(l,2.6+i*.1,3.5+i*.1));const hh=b.v*340*k;b.r.setAttribute("height",hh);b.r.setAttribute("y",410-hh)});
+  }
+  // S4b offline: the model is frozen (still image) and the floor is red
+  if(t>=27.2&&t<=32.7){
+    const l=t-27.2;
+    maskIn($("sot1"),p(l,.2,.9));maskIn($("sot2"),p(l,.4,1.1));
+    [["soc1",1.2],["soc2",1.6],["soc3",2.0]].forEach(([id,a])=>{const x=eo(p(l,a,a+.6));$(id).style.opacity=x;$(id).style.transform=`translateX(${(1-x)*-80}px)`});
+    $("sop").style.opacity=eo(p(l,2.6,3.3));
+    const x=eo(p(l,.3,1.5));
+    $("soimg").style.opacity=x;
+    $("soimg").style.transform=`translateY(${(1-x)*80}px)`;
+    const pulse=.5+.5*Math.sin(Math.max(0,l-1.5)*4);
+    $("soimg").style.boxShadow=`0 30px 120px rgba(0,0,0,.6),0 0 ${30+50*pulse}px rgba(239,68,68,${.25+.35*pulse})`;
+    $("sotag").style.opacity=eo(p(l,1.8,2.4));
+    $("sotag").style.transform=`translateY(${(1-x)*80}px)`;
+  }
+  // S5
+  if(t>=32.7&&t<=37.2){
+    const l=t-32.7;
+    maskIn($("s5t1"),p(l,.1,.8));maskIn($("s5t2"),p(l,.3,1));
+    ["f1","f2","f3","f4","f5","f6"].forEach((id,i)=>{const x=eo(p(l,.6+i*.15,1.3+i*.15));$(id).style.opacity=x;$(id).style.transform=`translateY(${(1-x)*50}px)`});
+    const x=eo(p(l,.8,1.6));$("s5img").style.opacity=x;$("s5img").style.transform=`translateX(${(1-x)*120}px)`;
+    const w=0.5-0.5*Math.cos(clamp((l-1.8)/2.2)*Math.PI*2); // 0->1->0 wipe
+    const pos=clamp(w);
+    $("s5light").style.clipPath=`inset(0 ${(1-pos)*100}% 0 0)`;
+    $("s5bar").style.left=`calc(${pos*100}% - 2px)`;$("s5bar").style.opacity=(pos>0.01&&pos<0.99)?1:0;
+  }
+  // S6
+  if(t>=37.2){
+    const l=t-37.2;
+    $("ring6A").setAttribute("stroke-dashoffset",867*(1-eio(p(l,0,1.2))));
+    $("logo6").style.transform=`scale(${eob(p(l,.1,.9))})`;$("logo6").style.opacity=p(l,.1,.5);
+    maskIn($("s6t1"),p(l,.5,1.2));maskIn($("s6t2"),p(l,.8,1.5));
+    $("s6a").style.opacity=eo(p(l,1.4,2));$("s6b").style.opacity=eo(p(l,1.7,2.3));
+    const f=p(l,3.0,3.5);$("stage").style.opacity=1-f*.0;
+  }
+}
+window.seek=frame;
+frame(0);
+</script>
+</body>
+</html>

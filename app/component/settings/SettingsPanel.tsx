@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Layers, Moon, Power, Settings as GearIconBase, Sun, Tag, X } from "lucide-react";
+import { Activity, Layers, Moon, Power, Settings as GearIconBase, SlidersHorizontal, Sun, Tag, X } from "lucide-react";
 import { Button, OptionCard, Sidebar, StatusIcon, useDismiss } from "../ui";
 import type { Settings } from "./useSettings";
 import type { BuildInfo } from "@/app/lib/buildInfo.server";
@@ -22,7 +22,7 @@ const bar = "h-1.5";
  * with a Close button under them. Also closes when the user clicks anywhere outside it (the room, the log, …)
  * or presses Escape.
  */
-export function SettingsPanel({ settings, onChange, onClose, buildInfo, className }: { settings: Settings; onChange: (patch: Partial<Settings>) => void; onClose: () => void; buildInfo?: BuildInfo; className?: string }) {
+export function SettingsPanel({ settings, onChange, onClose, onSetup, buildInfo, className }: { settings: Settings; onChange: (patch: Partial<Settings>) => void; onClose: () => void; /** Opens the yield Setup dialog (fail % limits). */ onSetup?: () => void; buildInfo?: BuildInfo; className?: string }) {
   const ref = useDismiss<HTMLElement>(onClose);
   return (
     <Sidebar
@@ -59,7 +59,16 @@ export function SettingsPanel({ settings, onChange, onClose, buildInfo, classNam
       {/* The options sit at the bottom, near the Settings button (bottom right of the room); mt-auto rather than
           justify-end, so a panel too short for them still scrolls to the first one. */}
       <div className="flex min-h-full flex-col">
-        <section className="mt-auto">
+        {onSetup && (
+          <section className="mt-auto mb-6">
+            <Heading title="Yield" />
+            <Button variant="secondary" fullWidth onClick={onSetup}>
+              <SlidersHorizontal size={16} aria-hidden /> Setup
+            </Button>
+          </section>
+        )}
+
+        <section>
           <Heading title="Room view" />
           <div className="grid grid-cols-2 gap-2">
             <OptionCard

@@ -2,8 +2,8 @@ import "server-only";
 import { powerOffStaleRobots } from "./robots.server";
 import { syncAllRobotStatuses } from "./robotStatus.server";
 
-const LOG_CHECK_EVERY_MS = 10_000;
-const POWER_CHECK_EVERY_MS = 60_000;
+const LOG_CHECK_EVERY_MS = 5_000;
+const POWER_CHECK_EVERY_MS = 5_000;
 
 /** Runs `task` every `ms`, skipping a tick if the previous run is still going. Unref'd so it never keeps the process alive. */
 function every(ms: number, label: string, task: () => Promise<void>): NodeJS.Timeout {
@@ -25,13 +25,13 @@ function every(ms: number, label: string, task: () => Promise<void>): NodeJS.Tim
 
 /**
  * Starts the two background checks, at most once per process:
- *  - every 10 s: read today's status log: the latest PASS -> PASS, the latest FAIL -> FAIL, five FAILs in a row -> MAINTAIN
- *  - every 60 s: switch off robots whose updatedAt is over a minute old
+ *  - every 5 s: read today's status log: the latest PASS -> PASS, the latest FAIL -> FAIL, five FAILs in a row -> MAINTAIN
+ *  - every 5 s: switch off robots whose updatedAt is over a minute old (ROBOT_STALE_MS)
  */
 export function startRobotPowerWatcher() {
   const g = globalThis as { __robotWatchers?: NodeJS.Timeout[] };
   if (g.__robotWatchers) return;
-  console.log("[robot-watch] started (status log every 10 s, power every 60 s)");
+  console.log("[robot-watch] started (status log every 5 s, power every 5 s)");
   g.__robotWatchers = [
     every(LOG_CHECK_EVERY_MS, "robot-status", async () => {
       const { PASS, FAIL, MAINTAIN } = await syncAllRobotStatuses();

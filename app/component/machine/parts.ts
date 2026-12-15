@@ -4,7 +4,8 @@ import { oklch } from "@/app/lib/color";
 /** A built machine: the 3D object plus an optional per-frame animation step. */
 export type MachineParts = {
   object: THREE.Object3D;
-  update?: (time: number) => void;
+  /** `stopped`: ids of machines to hold still (only the room, which has many machines, uses it). */
+  update?: (time: number, stopped?: readonly string[]) => void;
 };
 
 type Vec3 = [number, number, number];

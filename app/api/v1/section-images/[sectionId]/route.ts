@@ -1,4 +1,5 @@
-import { isKnownSection, listImageFiles, receiveImage, saveImageOrder, toSectionImage } from "@/app/lib/sectionImages.server";
+import { isKnownSection } from "@/app/lib/api.server";
+import { listImageFiles, receiveImage, saveImageOrder, toSectionImage } from "@/app/lib/sectionImages.server";
 
 type Ctx = { params: Promise<{ sectionId: string }> };
 

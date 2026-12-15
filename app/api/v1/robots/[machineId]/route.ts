@@ -5,7 +5,7 @@ import { DuplicateRobotIdError, saveRobotForMachine } from "@/app/lib/robots.ser
 
 /**
  * PUT /api/v1/robots/:machineId — create or update the robot record of one machine in the room.
- * Body: { robotID, robotName, robotStatus: "PASS" | "FAIL" | "MAINTAIN", desc }
+ * Body: { robotID, robotName, robotStatus: "PASS" | "FAIL" | "MAINTAIN", desc, remark }
  */
 export async function PUT(req: NextRequest, ctx: RouteContext<"/api/v1/robots/[machineId]">) {
   const { machineId } = await ctx.params;

@@ -23,7 +23,7 @@ export function TeamBadge({ className = "h-9 w-auto" }: { className?: string }) 
       product: "Robot Monitoring",
       appId: "AU004",
       version: packageJson.version,
-      developedBy: "AI Team (Wannachol ,Nattaporn )",
+      developedBy: "AI Team (Wannachol ,Nattaporn)",
       maintainedBy: "AI Team",
       department: "CP-Innovation",
     });

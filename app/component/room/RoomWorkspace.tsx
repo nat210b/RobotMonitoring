@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MachineVideo } from "@/app/lib/machineVideos";
-import type { SectionImage } from "@/app/lib/sectionImages";
 import type { PanoramaLink, SectionPanorama } from "@/app/lib/sectionPanoramas";
 import type { Robot } from "@/app/lib/robots";
 import type { LampColor } from "../machine/parts";
@@ -13,6 +12,7 @@ import { ROOM_LAYOUT, ROOM_SECTIONS } from "./floorPlan";
 import { RobotStatusBadge } from "../robot/RobotStatusBadge";
 import { GearIcon, SettingsPanel } from "../settings/SettingsPanel";
 import { useSettings } from "../settings/useSettings";
+import { YieldSetupModal } from "../settings/YieldSetupModal";
 import { markAppReady } from "../signature/CpaiSplash";
 import { MachineOverview } from "./MachineOverview";
 import { PanoramaViewer } from "./PanoramaViewer";
@@ -22,8 +22,9 @@ import { RobotSidebar } from "../robot/RobotSidebar";
 import { SectionSidebar } from "../robot/SectionSidebar";
 import { StatusLogForm } from "../robot/StatusLogForm";
 import { orderedMachineIds, type SectionOrder } from "@/app/lib/sectionOrder";
-import { PRESENTATION_LOGS_KEY, PRESENTATION_MIX_KEY, PRESENTATION_RUNS_KEY, readPresentationLogs, readPresentationMix, readPresentationRuns, writePresentationLogs, type PresentationRun } from "@/app/lib/presentationLogs";
+import { limitFails, PRESENTATION_LOGS_KEY,PRESENTATION_MIX_KEY, PRESENTATION_RUNS_KEY, readPresentationLogs, readPresentationMix, logsStart, randomTimes, readPresentationRuns, writePresentationLogs, writePresentationRuns, type PresentationRun } from "@/app/lib/presentationLogs";
 import Room from "./room";
+import { generateSampleLogs } from "@/app/lib/sampleInspections";
 
 /** Every robot record, keyed by the machine it belongs to. */
 async function fetchRobots(): Promise<Map<string, Robot>> {
@@ -34,6 +35,22 @@ async function fetchRobots(): Promise<Map<string, Robot>> {
 }
 
 const HOUR_MS = 3_600_000;
+
+/** How often the robots and the status log are read from the server. */
+const ROBOTS_POLL_MS = 3_000;
+const LOGS_POLL_MS = 3_000;
+/** Every this many log reads one takes the whole day, so a result that arrived late or was deleted is picked up. */
+const LOGS_FULL_EVERY = 200;
+/** A partial read starts this far before the newest result seen, so results that arrive slightly out of order are not missed. */
+const LOGS_OVERLAP_MS = 60_000;
+
+/** Adds the incoming results to the list (newest first), skipping ids already there; returns `prev` itself when nothing is new. */
+function mergeLogs(prev: RobotStatusLogEntry[], incoming: RobotStatusLogEntry[]): RobotStatusLogEntry[] {
+  const known = new Set(prev.map((log) => log.id));
+  const fresh = incoming.filter((log) => !known.has(log.id));
+  if (!fresh.length) return prev;
+  return [...fresh, ...prev].sort((a, b) => Date.parse(b.datetime) - Date.parse(a.datetime));
+}
 
 /** Buttons in the bottom-right controls row: as tall as the camera-view toggle beside them (34 px, see .range-selector). */
 const CONTROL_BUTTON = "h-[34px]! shadow-md";
@@ -61,13 +78,21 @@ const sameRobots = (a: Map<string, Robot>, b: Map<string, Robot>) => a.size === 
 const errorText =(err: unknown) => (err instanceof Error ? err.message : "Could not load robots.");
 
 /** Room page body: clickable 3D room filling the area, with the robot side bar floating over its left edge. */
-export default function RoomWorkspace({ presentation = false, buildInfo }: { presentation?: boolean; buildInfo?: BuildInfo }) {
+/** /sample: the machines shown as OFF, one in every section that has more than one machine. */
+const SAMPLE_OFF = new Set(ROOM_SECTIONS.filter((s) => s.machineIds.length > 1).map((s) => s.machineIds[1]));
+
+/** How many mock logs /show starts with when none were generated from the main route. */
+const DEFAULT_MOCK_LOGS = 10_000;
+
+export default function RoomWorkspace({ presentation = false, sample = false, buildInfo }: { presentation?: boolean; /** /sample: the main screen with a simulated status log (see sampleInspections.ts); display only. */ sample?: boolean; buildInfo?: BuildInfo }) {
   const [liveRobots, setRobots] = useState<Map<string, Robot>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [settings, updateSettings] = useSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const yieldLimits = useMemo(() => ({ warnFailPct: settings.warnFailPct, critFailPct: settings.critFailPct }), [settings.warnFailPct, settings.critFailPct]);
   // Settings slides in from the right like a drawer and slides back out before it unmounts (320 ms = --duration-slow)
   const settingsDrawer = usePresence(settingsOpen, 320);
   const [view, setView] = useState<"iso" | "top" | "free">("free");
@@ -155,11 +180,11 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     };
   }, [attempt]);
 
-  // Keep the lamps current: the server switches idle robots off, so reload quietly every 10 seconds.
+  // Keep the lamps current: the server switches idle robots off, so reload quietly every few seconds.
   useEffect(() => {
     const timer = setInterval(() => {
       fetchRobots().then((next) => setRobots((prev) => (sameRobots(prev, next) ? prev : next))).catch(() => {});
-    }, 10_000);
+    }, ROBOTS_POLL_MS);
     return () => clearInterval(timer);
   }, []);
 
@@ -248,6 +273,13 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
       .join("|");
   }, [presentationLogs, now, dayStart]);
   const robots = useMemo(() => {
+    // /sample (display only): machines show as ON, with or without a robot record, except those in SAMPLE_OFF.
+    if (sample) {
+      return new Map(ROOM_LAYOUT.map((m): [string, Robot] => {
+        const live = liveRobots.get(m.id) ?? { runningNo: 0, robotID: m.id, robotName: "", robotStatus: "PASS" as const, desc: "", viedoURL: "", machineID: m.id };
+        return [m.id, { ...live, robotPower: !SAMPLE_OFF.has(m.id) }];
+      }));
+    }
     if (!presentation) return liveRobots;
     const started = new Set(startedKey ? startedKey.split("|") : []);
     const mockStatus = new Map(mockStatusKey ? mockStatusKey.split("|").map((pair) => pair.split("=") as [string, Robot["robotStatus"]]) : []);
@@ -258,41 +290,83 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
       next.set(m.id, { runningNo: 0, robotID: m.id, robotName: "", robotStatus: mockStatus.get(m.id) ?? "PASS", desc: "", viedoURL: "", machineID: m.id, robotPower: started.has(m.id) });
     }
     return next;
-  }, [presentation, liveRobots, startedKey, mockStatusKey]);
+  }, [sample, presentation, liveRobots, startedKey, mockStatusKey]);
+  // /sample: a simulated log of the current work day so far replaces the live one, for the robots on screen.
   useEffect(() => {
-    if (dayStart === null) return;
+    if (!sample || dayStart === null || loading) return;
+    const ids = [...robots.values()].filter((r) => r.robotPower).map((r) => r.robotID); // an OFF machine has no results
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time build of the simulated log once the robots and the day are known
+    setLogs(generateSampleLogs(ids, dayStart, Math.min(Date.now(), dayStart + 86_400_000)));
+  }, [sample, dayStart, loading, robots]);
+  useEffect(() => {
+    if (dayStart === null || sample) return;
+    // /show with "not mix with real logs": the real log is not read from the database at all.
+    if (presentation && (!presentationReady || !mixReal)) return;
     let active = true;
-    const load = () =>
-      fetch(`/api/v1/robot-status?since=${encodeURIComponent(new Date(dayStart).toISOString())}`, { cache: "no-store" })
+    // The first read (and every LOGS_FULL_EVERY-th one) takes the whole day; the reads between ask only for results
+    // from just before the newest one seen, and are merged into the list, so a busy day stays cheap to follow.
+    let newest = 0;
+    let polls = 0;
+    const load = () => {
+      const n = polls++;
+      const full = newest === 0 || n % LOGS_FULL_EVERY === 0;
+      const from = full ? dayStart : Math.max(dayStart, newest - LOGS_OVERLAP_MS);
+      return fetch(`/api/v1/robot-status?since=${encodeURIComponent(new Date(from).toISOString())}`, { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : null))
-        .then((data: { logs?: RobotStatusLogEntry[] } | null) => { const next = data?.logs; if (active && next) setLogs((prev) => (sameData(prev, next) ? prev : next)); })
+        .then((data: { logs?: RobotStatusLogEntry[] } | null) => {
+          const incoming = data?.logs;
+          if (!active || !incoming) return;
+          newest = Math.max(full ? dayStart : newest, ...incoming.map((log) => Date.parse(log.datetime)).filter((t) => !Number.isNaN(t)));
+          setLogs((prev) => {
+            const next = full ? incoming : mergeLogs(prev, incoming);
+            return next === prev || sameData(prev, next) ? prev : next;
+          });
+        })
         .catch(() => { });
+    };
     load();
-    const timer = setInterval(load, 30_000);
+    const timer = setInterval(load, LOGS_POLL_MS);
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [dayStart]);
+  }, [dayStart, sample, presentation, presentationReady, mixReal]);
 
   useEffect(() => {
-    if (!presentation || loading || liveRobots.size === 0 || presentationReady) return;
+    if (!presentation || loading || presentationReady) return;
     /* eslint-disable react-hooks/set-state-in-effect -- one-time load of the saved mock log */
-    setPresentationRuns(readPresentationRuns());
+    let runs = readPresentationRuns();
     setMixReal(readPresentationMix());
-    const saved = readPresentationLogs();
+    const savedLogs = readPresentationLogs();
+    // A list saved by an older auto-default (ids "mock-N") is replaced by the new default; logs from
+    // "Generate logs" (uuid ids) and an emptied list are kept.
+    const oldDefault = !!savedLogs?.length && savedLogs.every((log) => log.id.startsWith("mock-"));
+    const saved = oldDefault ? null : savedLogs;
     if (saved) {
       setPresentationLogs(saved);
     } else {
-      const robotIds = [...liveRobots.values()].map((robot) => robot.robotID);
-      setPresentationLogs(Array.from({ length: 50 }, (_, i) => ({
-        id: `mock-${i}`,
-        robot_id: robotIds[i % robotIds.length],
-        status: i === 0 ? "FAIL" as const : "PASS" as const,
-        failDetail: i === 0 ? "Mock sensor alignment warning" : "",
-        datetime: new Date(Date.now() - i * 60 * 60_000).toISOString(),
-      })));
+      // Every machine of the room, with or without a robot record (a machine without one uses its own id, as on the show).
+      const robotIds = ROOM_LAYOUT.map((m) => liveRobots.get(m.id)?.robotID ?? m.id);
+      // Default: DEFAULT_MOCK_LOGS logs at random times from the start of the work day up to now, on random robots,
+      // about 1 % FAIL (limitFails keeps every robot at or above the green yield limit anyway).
+      const from = logsStart();
+      const to = Date.now();
+      // The default logs need their robots ON (a robot that is OFF has no logs): switch them all on from the day start.
+      runs = [{ start: from, robotIds }];
+      writePresentationRuns(runs);
+      const times = randomTimes(from, to, DEFAULT_MOCK_LOGS);
+      setPresentationLogs(Array.from({ length: DEFAULT_MOCK_LOGS }, (_, i) => {
+        const fail = Math.random() < 0.01;
+        return {
+          id: `auto-${i}`, // not "mock-": that prefix marks the older defaults, which are replaced on load
+          robot_id: robotIds[Math.floor(Math.random() * robotIds.length)],
+          status: fail ? "FAIL" as const : "PASS" as const,
+          failDetail: fail ? "Mock sensor alignment warning" : "",
+          datetime: new Date(times[i]).toISOString(),
+        };
+      }));
     }
+    setPresentationRuns(runs);
     setPresentationReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [presentation, loading, liveRobots, presentationReady]);
@@ -308,10 +382,13 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     [sortedPresentationLogs, dueCount],
   );
   // The mock logs that are due, mixed with the real ones (newest first) unless the modal switched mixing off.
-  const shownLogs = useMemo(
-    () => (mixReal ? [...visiblePresentationLogs, ...logs].sort((a, b) => b.datetime.localeCompare(a.datetime)) : visiblePresentationLogs),
-    [mixReal, visiblePresentationLogs, logs],
-  );
+  // Only a robot that is ON has logs: the mock logs of a robot that is OFF are left out (its lamp is red).
+  const onRobotIds = useMemo(() => new Set([...robots.values()].filter((r) => r.robotPower === true).map((r) => r.robotID)), [robots]);
+  const shownLogs = useMemo(() => {
+    // FAILs (mock or real) that would pull a robot's yield under the green limit are hidden on the show.
+    const all = [...visiblePresentationLogs.filter((log) => onRobotIds.has(log.robot_id)), ...(mixReal ? logs : [])];
+    return limitFails(all, 100 - settings.warnFailPct).sort((a, b) => b.datetime.localeCompare(a.datetime));
+  }, [mixReal, visiblePresentationLogs, logs, onRobotIds, settings.warnFailPct]);
   // Logs generated on the main route in another tab show up here straight away.
   useEffect(() => {
     if (!presentation) return;
@@ -365,24 +442,6 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     };
   }, []);
 
-  // Uploaded part images, grouped by section in production step order. A failed load just means no images are shown.
-  const [images, setImages] = useState<Map<string, SectionImage[]>>(new Map());
-  useEffect(() => {
-    let active = true;
-    fetch("/api/v1/section-images", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : { images: [] }))
-      .then((data: { images?: SectionImage[] }) => {
-        if (!active) return;
-        const grouped = new Map<string, SectionImage[]>();
-        for (const img of data.images ?? []) grouped.set(img.sectionId, [...(grouped.get(img.sectionId) ?? []), img]);
-        setImages(grouped);
-      })
-      .catch(() => { });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   // Uploaded 360° points, grouped by section (#1 first) — a wide section can have several. A failed
   // load just means no panoramas are shown.
   const [panoramas, setPanoramas] = useState<Map<string, SectionPanorama[]>>(new Map());
@@ -406,15 +465,17 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
   const power = useMemo(() => Object.fromEntries([...robots].map(([id, r]) => [id, r.robotPower])), [robots]);
   // Stack-light lamp per machine: red when off, yellow when it needs maintenance, otherwise green.
   const lamps = useMemo(
-    () => Object.fromEntries([...robots].map(([id, r]): [string, LampColor] => [id, r.robotPower !== true ? "red" : r.robotStatus === "MAINTAIN" ? "amber" : "green"])),
-    [robots],
+    () => Object.fromEntries([...robots].map(([id, r]): [string, LampColor] => [id, r.robotPower !== true ? "red" : r.robotStatus === "MAINTAIN" && !presentation ? "amber" : "green"])),
+    [robots, presentation],
   );
+  // Machines that are off (no robot record counts as off); none until the robots have loaded.
+  const offIds = useMemo(() => (loading || error ? [] : ROOM_LAYOUT.filter((m) => robots.get(m.id)?.robotPower !== true).map((m) => m.id)), [robots, loading, error]);
   // Sections with a machine in MAINTAIN (none until the robots have loaded). A single FAIL or a machine that
   // is off no longer turns the section yellow; its own lamp and badges still show that.
   const problemSections = useMemo(() => {
-    if (loading || error) return [];
+    if (presentation || loading || error) return []; // /show carries no warnings
     return ROOM_SECTIONS.filter((s) => s.machineIds.some((id) => robots.get(id)?.robotStatus === "MAINTAIN")).map((s) => s.id);
-  }, [robots, loading, error]);
+  }, [robots, loading, error, presentation]);
 
   // The logs on screen: the mock + real mix on /show, the live log on the main route, kept to the current day
   // (nothing until the day is known). The PASS / FAIL totals, section counts and hourly bars all use this list.
@@ -498,9 +559,23 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     for (const m of ROOM_LAYOUT) {
       const robot = robots.get(m.id);
       const items: React.ReactNode[] = [];
-      if (settings.showMachineStatus && robot?.robotStatus) items.push(<RobotStatusBadge key="status" status={robot.robotStatus} solid />);
+      if (settings.showMachineStatus && robot?.robotStatus && !(presentation && robot.robotStatus === "MAINTAIN")) items.push(<RobotStatusBadge key="status" status={robot.robotStatus} solid />);
       if (loaded && settings.showPowerIcons && robot?.robotPower !== true) items.unshift(<StatusIcon key="off" kind="power-off" title={`${m.id}: power off`} />);
-      stack(m.id, items, true); // the power icon sits before the status badge
+      const off = offIds.includes(m.id);
+      const remark = off ? robot?.remark : undefined;
+      if (off && !focusZoneId && !activeMachineId) items.unshift(<StatusIcon key="warn" kind="warning" className="!size-4" title={`${m.id}: ${remark || "offline"}`} />); // all three pages; hidden once zoomed in
+      // The picked machine, when off, says why in a box up and to the right of it.
+      if (off && m.id === activeMachineId) {
+        items.push(
+          <div key="why" role="status" className="hud-glass absolute bottom-0 left-full ml-6 w-max max-w-64 p-3 text-left">
+            <p className="hud-title text-danger">
+              {m.id} · OFF
+            </p>
+            <p className="mt-1 text-sm break-words">{remark || "No remark yet."}</p>
+          </div>,
+        );
+      }
+      stack(m.id, items, true); // the warning and power icons sit before the status badge
     }
     for (const s of ROOM_SECTIONS) {
       const items: React.ReactNode[] = [];
@@ -513,11 +588,11 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
           </Badge>,
         );
       }
-      if (problem && settings.showSectionNames) items.unshift(<StatusIcon key="warn" kind="warning" className="size-6" title={`${s.label}: a machine needs maintenance`} />);
+      if (problem && settings.showSectionNames && !focusZoneId && !activeMachineId) items.unshift(<StatusIcon key="warn" kind="warning" className="size-6" title={`${s.label}: a machine needs maintenance`} />);
       stack(s.id, items, true); // the warning sits before the section name and follows its toggle
     }
     return out;
-  }, [robots, loading, error, problemSections, settings.showPowerIcons, settings.showMachineStatus, settings.showSectionNames]);
+  }, [robots, loading, error, offIds, activeMachineId, focusZoneId, presentation, problemSections, settings.showPowerIcons, settings.showMachineStatus, settings.showSectionNames]);
 
   // The zoomed section's video is that of its machine type (one type per section; videos are stored per type).
   const focusType = focusZone ? ROOM_LAYOUT.find((m) => m.id === focusZone.machineIds[0])?.type : undefined;
@@ -533,14 +608,19 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     },
     [focusType],
   );
-  const onImagesChange = useCallback((sectionId: string, list: SectionImage[]) => {
-    setImages((prev) => {
-      const next = new Map(prev);
-      if (list.length) next.set(sectionId, list);
-      else next.delete(sectionId);
-      return next;
-    });
-  }, []);
+  // The section's own video is stored under its section id, in the same map as the per-type videos.
+  const onSectionVideoChange = useCallback(
+    (video: MachineVideo | null) => {
+      if (!focusZoneId) return;
+      setVideos((prev) => {
+        const next = new Map(prev);
+        if (video) next.set(focusZoneId, video);
+        else next.delete(focusZoneId);
+        return next;
+      });
+    },
+    [focusZoneId],
+  );
   const onPanoramaPointsChange = useCallback((sectionId: string, points: SectionPanorama[]) => {
     setPanoramas((prev) => {
       const next = new Map(prev);
@@ -590,9 +670,9 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
     <div className="relative min-h-[320px] flex-1 overflow-hidden">
       {/* overflow-hidden: the Settings drawer slides out past the right edge; clip it instead of scrolling the page */}
       {/* The 3D room always fills the whole area, so opening the side bar never resizes or moves it. */}
-      <Room fill className="absolute inset-0" idleRotateMs={IDLE_ROTATE_MS} onSelect={selectInRoom} selectedId={activeMachineId} badges={badges} showZones={settings.showHighlight} view={view} lockRotation={!presentation} lamps={lamps} zoneAlerts={problemSections} focusZoneId={focusZoneId} focusMachineId={activeMachineId} onZoneSelect={selectZoneInRoom} />
+      <Room fill className="absolute inset-0" idleRotateMs={IDLE_ROTATE_MS} onSelect={selectInRoom} selectedId={activeMachineId} badges={badges} showZones={settings.showHighlight} view={view} lockRotation={!presentation} lamps={lamps} offIds={offIds} zoneAlerts={problemSections} focusZoneId={focusZoneId} focusMachineId={activeMachineId} onZoneSelect={selectZoneInRoom} />
       {/* Overview (chart + ON / OFF table) down the left edge; the robot side bar takes its place while a machine is selected. */}
-      {!selectedId && !focusZone && <MachineOverview className="absolute top-3 bottom-3 left-3 z-10 hidden w-[27rem] max-w-[calc(100%-1.5rem)] md:flex" onSelect={selectMachine} power={power} robots={robots} passCount={passCount} failCount={failCount} sectionCounts={sectionCounts} hourly={hourly} />}
+      {!selectedId && !focusZone && <MachineOverview className="absolute top-3 bottom-3 left-3 z-10 hidden w-[27rem] max-w-[calc(100%-1.5rem)] md:flex" onSelect={selectMachine} power={power} robots={robots} passCount={passCount} failCount={failCount} sectionCounts={sectionCounts} hourly={hourly} yieldLimits={yieldLimits} />}
       {/* Status log down the right edge (md up), above the controls row; the settings drawer covers it.
           Hidden (slid off) while the 360° viewer is open, since it takes the whole area. */}
       <div
@@ -652,8 +732,13 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
           settings={settings}
           onChange={updateSettings}
           onClose={() => setSettingsOpen(false)}
+          onSetup={() => {
+            setSettingsOpen(false);
+            setSetupOpen(true);
+          }}
         />
       )}
+      {setupOpen && <YieldSetupModal settings={settings} onChange={updateSettings} onClose={() => setSetupOpen(false)} />}
       {/* Side bar floats over the room while a machine is selected: across the top on small
           screens, down the left edge from md up. A tall form scrolls inside it. */}
       {/* Zoomed into a section (and no machine picked): its name and video take the overview's place.
@@ -664,6 +749,8 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
           readOnly={presentation}
           order={focusOrder}
           yieldChart={sectionYield}
+          yieldTarget={100 - settings.warnFailPct}
+          yieldLimits={yieldLimits}
           machineCounts={machineCounts}
           onOrderSaved={(machineIds) => onSectionOrderSaved(focusZone.id, machineIds)}
           className={cn(
@@ -676,8 +763,8 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
           onSelect={(id) => setFocusMachineId((current) => (current === id ? null : id))}
           video={focusType ? videos.get(focusType) : undefined}
           onVideoChange={onVideoChange}
-          images={images.get(focusZone.id) ?? []}
-          onImagesChange={(list) => onImagesChange(focusZone.id, list)}
+          sectionVideo={videos.get(focusZone.id)}
+          onSectionVideoChange={onSectionVideoChange}
           panoramaPoints={panoramas.get(focusZone.id) ?? []}
           onPanoramaPointsChange={(points) => onPanoramaPointsChange(focusZone.id, points)}
           onViewPanorama={onViewPanorama}
@@ -701,7 +788,7 @@ export default function RoomWorkspace({ presentation = false, buildInfo }: { pre
         <RobotSidebar
           className="absolute inset-x-0 top-0 z-10 max-h-[60%] shadow-lg md:inset-x-auto md:bottom-0 md:left-0 md:max-h-none"
           machineId={selectedId}
-          robot={robots.get(selectedId)}
+          robot={(sample ? liveRobots : robots).get(selectedId)}
           loading={loading}
           error={error}
           onRetry={retry}

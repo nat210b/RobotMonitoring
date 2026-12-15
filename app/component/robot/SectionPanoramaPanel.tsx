@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Eye, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Button, Modal } from "../ui";
+import { uploadFile } from "@/app/lib/upload";
 import { MAX_PANORAMA_VIDEO_BYTES, PANORAMA_VIDEO_ACCEPT, pointLabel, sectionPanoramaSrc, type SectionPanorama } from "@/app/lib/sectionPanoramas";
 
 export interface SectionPanoramaPanelProps {
@@ -68,33 +69,21 @@ export function SectionPanoramaPanel({ sectionId, points, onChange, onView, read
       return setError("Could not read the video. Try mp4 (H.264).");
     }
     setProgress(0);
-    const xhr = new XMLHttpRequest();
-    xhr.open(replacing ? "PUT" : "POST", endpoint(sectionId, replacing ?? undefined));
-    xhr.setRequestHeader("Content-Type", file.type);
-    xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
-    xhr.setRequestHeader("X-Width", String(width));
-    xhr.setRequestHeader("X-Height", String(height));
-    xhr.upload.onprogress = (e) => e.lengthComputable && setProgress(Math.round((e.loaded / e.total) * 100));
-    xhr.onerror = () => {
+    try {
+      const saved = await uploadFile<SectionPanorama>({
+        method: replacing ? "PUT" : "POST",
+        url: endpoint(sectionId, replacing ?? undefined),
+        file,
+        key: "panorama",
+        headers: { "X-Width": String(width), "X-Height": String(height) },
+        onProgress: setProgress,
+      });
+      onChange(replacing ? points.map((p) => (p.pointId === saved.pointId ? saved : p)) : [...points, saved]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
       setProgress(null);
-      setError("Could not reach the server. Check your connection and try again.");
-    };
-    xhr.onload = () => {
-      setProgress(null);
-      let data: { panorama?: SectionPanorama; error?: string } = {};
-      try {
-        data = JSON.parse(xhr.responseText);
-      } catch {
-        // not JSON: fall through to the generic message
-      }
-      if (xhr.status >= 200 && xhr.status < 300 && data.panorama) {
-        const saved = data.panorama;
-        onChange(replacing ? points.map((p) => (p.pointId === saved.pointId ? saved : p)) : [...points, saved]);
-      } else {
-        setError(data.error ?? `Upload failed (${xhr.status}).`);
-      }
-    };
-    xhr.send(file);
+    }
   };
 
   const remove = async (pointId: string) => {

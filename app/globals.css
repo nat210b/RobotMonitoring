@@ -217,6 +217,15 @@ html.sorting * {
 .hud-glass.hud-success {
   --neon: var(--success);
 }
+/* Amber variant of .hud, e.g. a yield between the warning and fail limits. */
+.hud-warning {
+  --hud-accent: var(--warning);
+  --hud-glow: color-mix(in oklch, var(--warning) 30%, transparent);
+  --hud-fill: color-mix(in oklch, var(--warning) 8%, var(--surface));
+}
+.hud-glass.hud-warning {
+  --neon: var(--warning);
+}
 .hud::before,
 .hud::after {
   content: "";

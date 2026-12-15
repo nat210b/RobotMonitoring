@@ -16,6 +16,8 @@ export type Robot = {
   viedoURL: string;
   /** Machine in the 3D room this robot record belongs to (ROOM_LAYOUT id, e.g. "PAD-01"). */
   machineID: string;
+  /** Why the machine is off, typed by a user; shown over the machine only while it is off. */
+  remark?: string;
   /** Power state; switched to false automatically when updatedAt is over a minute old. */
   robotPower?: boolean;
   /** ISO timestamp of the last save. */
@@ -23,9 +25,9 @@ export type Robot = {
 };
 
 /** The fields a user edits from the side bar. */
-export type RobotInput = Pick<Robot, "robotID" | "robotName" | "robotStatus" | "desc">;
+export type RobotInput = Pick<Robot, "robotID" | "robotName" | "robotStatus" | "desc" | "remark">;
 
-export const ROBOT_LIMITS = { robotID: 64, robotName: 128, desc: 1000 } as const;
+export const ROBOT_LIMITS = { robotID: 64, robotName: 128, desc: 1000, remark: 200 } as const;
 
 export type RobotInputErrors = Partial<Record<keyof RobotInput, string>>;
 
@@ -38,6 +40,7 @@ export function validateRobotInput(raw: unknown): { ok: true; value: RobotInput 
     robotName: str(src.robotName),
     robotStatus: (str(src.robotStatus) || DEFAULT_ROBOT_STATUS) as RobotStatus,
     desc: str(src.desc),
+    remark: str(src.remark),
   };
   const errors: RobotInputErrors = {};
   if (!value.robotID) errors.robotID = "Robot ID is required.";
@@ -45,5 +48,6 @@ export function validateRobotInput(raw: unknown): { ok: true; value: RobotInput 
   if (value.robotName.length > ROBOT_LIMITS.robotName) errors.robotName = `Use at most ${ROBOT_LIMITS.robotName} characters.`;
   if (!ROBOT_STATUSES.includes(value.robotStatus)) errors.robotStatus = `Status must be ${ROBOT_STATUSES.join(", ")}.`;
   if (value.desc.length > ROBOT_LIMITS.desc) errors.desc = `Use at most ${ROBOT_LIMITS.desc} characters.`;
+  if (value.remark!.length > ROBOT_LIMITS.remark) errors.remark = `Use at most ${ROBOT_LIMITS.remark} characters.`;
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value };
 }

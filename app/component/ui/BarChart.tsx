@@ -21,6 +21,8 @@ export interface BarLine {
   data: (number | null)[];
   /** Any CSS colour, e.g. "var(--brand)". */
   color: string;
+  /** A flat dashed reference line at this % (e.g. the target yield), on the same right-hand scale. */
+  target?: number;
 }
 
 export interface BarChartProps {
@@ -76,6 +78,8 @@ export function BarChart({ labels, series, fill = false, rowHeight = 20, maxLabe
         plugins: {
           legend: { display: false },
           tooltip: {
+            // the flat target line (the dataset after the yield line) is not hoverable
+            filter: (item) => !(inputRef.current.line?.target != null && item.datasetIndex === inputRef.current.series.length + 1),
             callbacks: {
               label: (ctx) => {
                 const { series: bars, line: pct } = inputRef.current;
@@ -156,6 +160,10 @@ export function BarChart({ labels, series, fill = false, rowHeight = 20, maxLabe
       const color = resolveColor(input.line.color);
       // order -1 draws the line on top of the bars
       styles.push({ type: "line" as const, label: input.line.label, data: input.line.data, yAxisID: "y1", order: -1, borderColor: color, backgroundColor: color, borderWidth: 1.5, pointRadius: 1.5, pointHoverRadius: 3, cubicInterpolationMode: "monotone" as const, spanGaps: true }); // monotone: smooth but never overshoots 0 / 100 %
+    }
+    if (input.line?.target != null) {
+      const color = resolveColor("var(--foreground)");
+      styles.push({ type: "line" as const, label: "Target", data: input.labels.map(() => input.line!.target!), yAxisID: "y1", order: -2, borderColor: color, backgroundColor: color, borderWidth: 1, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 0 });
     }
     styles.forEach((style, i) => {
       // Keep each existing dataset object, so Chart.js animates its bars from the old values.

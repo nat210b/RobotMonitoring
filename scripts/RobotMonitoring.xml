@@ -1,0 +1,24 @@
+<service>
+  <id>RobotMonitoring</id>
+  <name>Robot Monitoring</name>
+  <description>CP-Innovation Robot Monitoring dashboard</description>
+
+  <!-- the port is set here; it wins over PORT in the app's .env -->
+  <env name="PORT" value="3006" />
+
+  <executable>C:\Program Files\nodejs\node.exe</executable>
+  <!-- start.mjs loads the .env next to it (MongoDB), then runs server.js -->
+  <arguments>"D:\Robotroom_F9\start.mjs"</arguments>
+  <workingdirectory>D:\Robotroom_F9</workingdirectory>
+
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="5 sec" />
+  <stoptimeout>15 sec</stoptimeout>
+
+  <!-- this .xml and the .exe live in the app folder; update.ps1 leaves them and logs alone -->
+  <logpath>%BASE%\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

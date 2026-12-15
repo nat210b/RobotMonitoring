@@ -11,6 +11,7 @@ import {
   sectionImageSrc,
   type SectionImage,
 } from "@/app/lib/sectionImages";
+import { uploadFile } from "@/app/lib/upload";
 
 export interface SectionImagePanelProps {
   /** RoomSection id the images belong to. */
@@ -53,28 +54,13 @@ async function sendImage(file: File, sectionId: string, replaceId: string | unde
     throw new Error("Could not read the image. Try PNG, JPEG, or WebP.");
   });
 
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open(replaceId ? "PUT" : "POST", endpoint(sectionId, replaceId));
-    xhr.setRequestHeader("Content-Type", file.type);
-    xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
-    if (width > 0 && height > 0) {
-      xhr.setRequestHeader("X-Width", String(width));
-      xhr.setRequestHeader("X-Height", String(height));
-    }
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
-    xhr.onerror = () => reject(new Error("Could not reach the server. Check your connection and try again."));
-    xhr.onload = () => {
-      let data: { image?: SectionImage; error?: string } = {};
-      try {
-        data = JSON.parse(xhr.responseText);
-      } catch {
-        // not JSON: fall through to the generic message
-      }
-      if (xhr.status >= 200 && xhr.status < 300 && data.image) resolve(data.image);
-      else reject(new Error(data.error ?? `Upload failed (${xhr.status}).`));
-    };
-    xhr.send(file);
+  return uploadFile<SectionImage>({
+    method: replaceId ? "PUT" : "POST",
+    url: endpoint(sectionId, replaceId),
+    file,
+    key: "image",
+    headers: width > 0 && height > 0 ? { "X-Width": String(width), "X-Height": String(height) } : undefined,
+    onProgress,
   });
 }
 

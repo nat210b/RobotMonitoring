@@ -358,7 +358,7 @@ export function createRoom(layout: MachinePlacement[] = ROOM_LAYOUT): MachinePar
   const agv = createAgvRoute();
   root.add(agv.object);
   const prototypes = new Map<MachineType, { parts: MachineParts; moving: THREE.Object3D[]; indices: number[] }>();
-  const instances: { proto: { parts: MachineParts; moving: THREE.Object3D[] }; moving: THREE.Object3D[]; delay: number }[] = [];
+  const instances: { proto: { parts: MachineParts; moving: THREE.Object3D[] }; moving: THREE.Object3D[]; id: string; clock: number }[] = [];
   layout.forEach((place, i) => {
     let proto = prototypes.get(place.type);
     if (!proto) {
@@ -382,14 +382,20 @@ export function createRoom(layout: MachinePlacement[] = ROOM_LAYOUT): MachinePar
     root.add(machine);
     const nodes = nodesOf(machine);
     // Golden-ratio spread of start times across the cycle.
-    instances.push({ proto, moving: proto.indices.map((k) => nodes[k]), delay: ((i * 0.618034) % 1) * ROBOT_CYCLE });
+    instances.push({ proto, moving: proto.indices.map((k) => nodes[k]), id: place.id, clock: ((i * 0.618034) % 1) * ROBOT_CYCLE });
   });
 
-  const update = (t: number) => {
+  // Each machine has its own clock, which stands still while it is off, so it resumes from the same pose.
+  let last = 0;
+  const update = (t: number, stopped?: readonly string[]) => {
     agv.update?.(t);
-    for (const { proto, moving, delay } of instances) {
-      if (!moving.length) continue;
-      proto.parts.update?.(t + delay);
+    const dt = t - last;
+    last = t;
+    for (const instance of instances) {
+      const { proto, moving } = instance;
+      if (!moving.length || stopped?.includes(instance.id)) continue;
+      instance.clock += dt;
+      proto.parts.update?.(instance.clock);
       proto.moving.forEach((src, k) => {
         const dst = moving[k];
         dst.position.copy(src.position);

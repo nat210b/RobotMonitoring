@@ -4,6 +4,7 @@ import "./globals.css";
 import "../public/cp-ai-signature/dist/ai-team-signature.css";
 import { AppIcon } from "./component/signature/BrandMarks";
 import { CpaiSplash } from "./component/signature/CpaiSplash";
+import { FullscreenOnFirstClick } from "./component/settings/FullscreenOnFirstClick";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -31,10 +32,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           /design, scroll inside the content area; the footer stays pinned at the bottom. */}
       <body className="flex h-dvh flex-col overflow-hidden">
         <CpaiSplash />
+        <FullscreenOnFirstClick />
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
         <footer className="hud-bar flex shrink-0 items-center justify-end gap-3 border-t border-brand/50 px-4 py-2 text-xs tracking-wider text-foreground sm:px-8">
           <AppIcon className="size-7" />
-          Developed by CP-Innovation · AI Team (Wannachol ,Nattaporn ) ID: AU004
+          Developed by CP-Innovation · AI Team (Wannachol ,Nattaporn)  ID: AU004
         </footer>
       </body>
     </html>

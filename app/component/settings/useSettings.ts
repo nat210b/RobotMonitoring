@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { DEFAULT_YIELD_LIMITS } from "@/app/lib/yieldTone";
 
 export type Theme = "light" | "dark";
 
@@ -13,6 +14,9 @@ export type Settings = {
   showPowerIcons: boolean;
   /** A status badge over each machine. */
   showMachineStatus: boolean;
+  /** Fail-% limits that colour the yield amber / red (see yieldTone.ts). */
+  warnFailPct: number;
+  critFailPct: number;
   theme: Theme;
 };
 
@@ -20,7 +24,7 @@ const KEY = "robot-monitoring-settings";
 
 const systemTheme = (): Theme => (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 
-const DEFAULTS: Omit<Settings, "theme"> = { showHighlight: true, showSectionNames: true, showPowerIcons: false, showMachineStatus: false };
+const DEFAULTS: Omit<Settings, "theme"> = { showHighlight: true, showSectionNames: true, showPowerIcons: false, showMachineStatus: false, ...DEFAULT_YIELD_LIMITS };
 
 /** Room view + theme settings, remembered in localStorage and applied to <html data-theme>. */
 export function useSettings() {
