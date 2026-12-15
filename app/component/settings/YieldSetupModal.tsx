@@ -134,13 +134,13 @@ export function YieldSetupModal({ settings, onChange, onClose }: { settings: Set
                     {s.machineIds[0]?.split("-")[0]} × {s.machineIds.length} machine{s.machineIds.length > 1 ? "s" : ""}
                   </span>
                 </span>
-                <input type="number" inputMode="numeric" min={0} step={1} aria-label={`${s.label} UPH`} aria-invalid={bad || undefined} value={uph[s.id] ?? ""} onChange={(e) => setUph((prev) => ({ ...prev, [s.id]: e.target.value }))} className={cn(controlClass, "text-left", bad && "border-danger")} />
+                <input type="number" inputMode="numeric" min={0} step={1} placeholder="UPH" aria-label={`${s.label} UPH`} aria-invalid={bad || undefined} value={uph[s.id] ?? ""} onChange={(e) => setUph((prev) => ({ ...prev, [s.id]: e.target.value }))} className={cn(controlClass, "text-left", bad && "border-danger")} />
               </li>
             );
           })}
         </ul>
         <p className="grid grid-cols-[minmax(0,1fr)_9rem] gap-3 border-t border-line pt-2 text-sm font-semibold">
-          <span>Total / hour</span>
+          <span>Total UPH</span>
           <span className="px-3 font-mono tabular-nums">{uphTotal.toLocaleString()}</span>
         </p>
         {submitted && timeBad && <p role="alert" className="text-xs text-danger">Enter a start and an end time.</p>}
