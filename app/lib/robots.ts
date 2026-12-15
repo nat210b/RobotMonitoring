@@ -18,7 +18,7 @@ export type Robot = {
   machineID: string;
   /** Why the machine is off, typed by a user; shown over the machine only while it is off. */
   remark?: string;
-  /** Power state; switched to false automatically when updatedAt is over a minute old. */
+  /** Power state; switched to false automatically when updatedAt is over 15 seconds old. */
   robotPower?: boolean;
   /** ISO timestamp of the last save. */
   updatedAt?: string;

@@ -32,7 +32,7 @@ function toRobot({ updatedAt, robotPower, ...doc }: RobotDoc): Robot {
 
 export async function listRobots(): Promise<Robot[]> {
   const col = await robots();
-  // Every read first switches off robots that have been silent for over a minute, so the data returned is current.
+  // Every read first switches off robots that have been silent for over 15 seconds, so the data returned is current.
   await switchOffStale(col, new Date());
   const docs = await col.find({}, { projection: NO_ID }).sort({ runningNo: 1 }).toArray();
   return docs.map(toRobot);
@@ -76,11 +76,11 @@ export async function saveRobotForMachine(machineID: string, input: RobotInput):
 }
 
 /** A robot that has not updated for this long is considered inactive and gets switched off. */
-export const ROBOT_STALE_MS = 60_000;
+export const ROBOT_STALE_MS = 15_000;
 
 /**
- * Sets robotPower to false on every robot that is still on and whose updatedAt is more than one
- * minute old (or missing). Robots that updated recently are left alone. updatedAt is not touched,
+ * Sets robotPower to false on every robot that is still on and whose updatedAt is more than 15 seconds
+ * old (or missing). Robots that updated recently are left alone. updatedAt is not touched,
  * so a switched-off robot stays "stale" until it reports again.
  */
 function switchOffStale(col: Collection<RobotDoc>, now: Date) {

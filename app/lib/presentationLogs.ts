@@ -1,4 +1,4 @@
-import { workDay, type RobotStatusLogEntry } from "./robotStatus";
+import { logUnits, workDay, type RobotStatusLogEntry } from "./robotStatus";
 
 /**
  * Mock status log shown on the /show presentation page. It lives in this browser's localStorage only:
@@ -73,8 +73,9 @@ export function limitFails(logs: RobotStatusLogEntry[], minYieldPct: number): Ro
     .forEach((log) => {
       const c = counts.get(log.robot_id) ?? { pass: 0, all: 0 };
       const isPass = log.status === "PASS";
-      if (!isPass && ((c.pass / (c.all + 1)) * 100 < minYieldPct)) return; // FAIL that would breach the limit
-      counts.set(log.robot_id, { pass: c.pass + (isPass ? 1 : 0), all: c.all + 1 });
+      const units = logUnits(log);
+      if (!isPass && ((c.pass / (c.all + units)) * 100 < minYieldPct)) return; // FAIL that would breach the limit
+      counts.set(log.robot_id, { pass: c.pass + (isPass ? units : 0), all: c.all + units });
       kept.push(log);
     });
   return kept;
@@ -128,4 +129,94 @@ export function writePresentationMix(mix: boolean) {
   } catch {
     /* storage blocked or full */
   }
+}
+
+/** Default time the planned output (UPH) runs, local "HH:MM": 07:00 up to 17:00. Changeable in the Setup dialog. */
+export const UPH_DEFAULT_START = "07:00";
+export const UPH_DEFAULT_END = "17:00";
+/** Minutes after midnight of a "HH:MM" time, or NaN. */
+export const timeToMinutes = (time: string): number => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+  return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+};
+/** A machine reports its output in this many batches per hour (one mock log per batch). */
+const BATCHES_PER_HOUR = 12;
+/** Random extra output above the plan per machine and hour (0 – 4 %). */
+const UPH_EXTRA = 0.04;
+/** Share of the planned output that is FAIL, random per machine and hour (yield 98.4 – 99.8 %): low enough to keep every machine at 98 % yield or better. */
+const UPH_FAIL_SHARE = { min: 0.002, max: 0.016 };
+
+/**
+ * Mock logs that follow the planned output of each section: every hour from `start` up to `end` ("HH:MM", within the work day that
+ * begins at `dayStart`; an end at or before the start runs past midnight; a last part-hour gets its share of the UPH),
+ * a section makes its `sectionUph` units (PASS + FAIL) or a little more (random, up to +4 %), split evenly over its machines and reported in
+ * batches (a log with `qty` units). The FAIL share is random (0.2 – 1.6 %), so the yield varies but stays at 98 % or better.
+ * Logs are timed ahead as well; /show shows each one once its time has come. Display only: built in memory, never saved.
+ * The random numbers are seeded with `dayStart`, so every load of the same work day shows the same logs.
+ */
+/** Small seeded random generator (mulberry32): the same seed gives the same numbers. */
+function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function buildUphLogs(
+  sections: { machineIds: string[]; sectionUph?: number }[],
+  dayStart: number,
+  start = UPH_DEFAULT_START,
+  end = UPH_DEFAULT_END,
+): RobotStatusLogEntry[] {
+  const HOUR = 3_600_000;
+  const MIN = 60_000;
+  const day = new Date(dayStart);
+  const dayMin = day.getHours() * 60 + day.getMinutes();
+  const startMin = timeToMinutes(start);
+  const endMin = timeToMinutes(end);
+  if (Number.isNaN(startMin) || Number.isNaN(endMin)) return [];
+  const from = (((startMin - dayMin) % 1440) + 1440) % 1440; // minutes after dayStart
+  let to = (((endMin - dayMin) % 1440) + 1440) % 1440;
+  if (to <= from) to += 1440;
+  to = Math.min(to, 1440); // stay inside the work day
+  const slots: { at: number; len: number }[] = []; // hour slots: start time and length in ms
+  for (let m = from; m < to; m += 60) slots.push({ at: dayStart + m * MIN, len: Math.min(60, to - m) * MIN });
+  const random = seededRandom(Math.floor(dayStart / 1000));
+  const out: RobotStatusLogEntry[] = [];
+  for (const section of sections) {
+    const perHour = section.sectionUph ?? 0;
+    const n = section.machineIds.length;
+    if (!perHour || !n) continue;
+    section.machineIds.forEach((machineId) => {
+      const robot_id = machineId; // the machine id: /show maps it to the machine's real robotID when it is shown
+      slots.forEach(({ at: slotStart, len }, h) => {
+        // Never under the planned output (rounded up per machine), random up to UPH_EXTRA above it, so totals aren't round.
+        const units = Math.ceil((perHour / n) * (len / HOUR) * (1 + random() * UPH_EXTRA));
+        const fails = Math.round(units * (UPH_FAIL_SHARE.min + random() * (UPH_FAIL_SHARE.max - UPH_FAIL_SHARE.min))); // random per machine and hour
+        // Every FAIL of the hour is logged at its end, just before the last PASS unit: the running yield is then
+        // never under the hour's own yield, so limitFails keeps it and the hour adds up to the planned output.
+        for (let b = 0; b < BATCHES_PER_HOUR; b++) {
+          const batchUnits = Math.floor(units / BATCHES_PER_HOUR) + (b < units % BATCHES_PER_HOUR ? 1 : 0);
+          const last = b === BATCHES_PER_HOUR - 1;
+          const failUnits = last ? fails : 0;
+          const at = slotStart + ((b + 1) * len) / BATCHES_PER_HOUR - 1000; // end of the batch
+          const id = `uph3-${machineId}-${h}-${b}`;
+          const log = (suffix: string, status: "PASS" | "FAIL", t: number, qty: number) => {
+            if (qty > 0) out.push({ id: id + suffix, robot_id, status, failDetail: status === "FAIL" ? "Mock sensor alignment warning" : "", datetime: new Date(t).toISOString(), qty });
+          };
+          const passUnits = batchUnits - failUnits;
+          if (last) {
+            log("", "PASS", at - 2000, passUnits - 1); // then the FAILs, then one more PASS so the robot ends the hour PASS
+            log("-f", "FAIL", at - 1000, failUnits);
+            log("-p", "PASS", at, 1);
+          } else log("", "PASS", at, passUnits);
+        }
+      });
+    });
+  }
+  return out;
 }

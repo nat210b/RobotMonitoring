@@ -26,7 +26,7 @@ function every(ms: number, label: string, task: () => Promise<void>): NodeJS.Tim
 /**
  * Starts the two background checks, at most once per process:
  *  - every 5 s: read today's status log: the latest PASS -> PASS, the latest FAIL -> FAIL, five FAILs in a row -> MAINTAIN
- *  - every 5 s: switch off robots whose updatedAt is over a minute old (ROBOT_STALE_MS)
+ *  - every 5 s: switch off robots whose updatedAt is over 15 s old (ROBOT_STALE_MS)
  */
 export function startRobotPowerWatcher() {
   const g = globalThis as { __robotWatchers?: NodeJS.Timeout[] };

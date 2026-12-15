@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { DEFAULT_YIELD_LIMITS } from "@/app/lib/yieldTone";
+import { UPH_DEFAULT_END, UPH_DEFAULT_START } from "@/app/lib/presentationLogs";
 
 export type Theme = "light" | "dark";
 
@@ -17,6 +18,11 @@ export type Settings = {
   /** Fail-% limits that colour the yield amber / red (see yieldTone.ts). */
   warnFailPct: number;
   critFailPct: number;
+  /** /show planned output per section per hour, by section id; overrides floorPlan's sectionUph. */
+  sectionUph: Record<string, number>;
+  /** Time ("HH:MM") the /show planned output starts and ends. */
+  uphStart: string;
+  uphEnd: string;
   theme: Theme;
 };
 
@@ -24,7 +30,7 @@ const KEY = "robot-monitoring-settings";
 
 const systemTheme = (): Theme => (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 
-const DEFAULTS: Omit<Settings, "theme"> = { showHighlight: true, showSectionNames: true, showPowerIcons: false, showMachineStatus: false, ...DEFAULT_YIELD_LIMITS };
+const DEFAULTS: Omit<Settings, "theme"> = { showHighlight: true, showSectionNames: true, showPowerIcons: false, showMachineStatus: false, ...DEFAULT_YIELD_LIMITS, sectionUph: {}, uphStart: UPH_DEFAULT_START, uphEnd: UPH_DEFAULT_END };
 
 /** Room view + theme settings, remembered in localStorage and applied to <html data-theme>. */
 export function useSettings() {

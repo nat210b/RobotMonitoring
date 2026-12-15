@@ -126,6 +126,8 @@ export type RoomSection = {
   /** Text colour that reads on `color`. */
   ink: string;
   machineIds: string[];
+  /** Planned output of the whole section per hour (UPH x machines, as given by production). Drives the /show mock logs. */
+  sectionUph?: number;
 };
 
 // A hex string, not a literal `oklch(...)` CSS value: this color also flows into three.js zone
@@ -135,17 +137,17 @@ const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `
 
 /** Sections, named and coloured as in the reference section map. */
 export const ROOM_SECTIONS: RoomSection[] = [
-  { id: "gear-cluster", label: "Gear Cluster", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("FRG", 2) },
-  { id: "upg", label: "UPG", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("UPG", 10) },
-  { id: "narita", label: "Narita Left Trans Ass'y", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ["LTA-01"] },
-  { id: "moreto", label: "Moreto Left Trans Ass'y", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ["LTA-02"] },
-  { id: "pick-arm-2", label: "Pick Arm", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("PA2", 2) },
-  { id: "pillar-side-plate", label: "Pillar Side Plate Left", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ["PSP-01"] },
-  { id: "pulley", label: "Pulley Turn Around", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("PTA", 2) },
-  { id: "pick-arm-1", label: "Pick Arm", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("PA1", 2) },
-  { id: "pick-drive", label: "Pick Drive", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("PDA", 3) },
-  { id: "photo-tray", label: "Photo Tray Ass'y", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ["PHT-01"] },
-  { id: "pad", label: "Pad Elastomer", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("PAD", 8) },
+  { id: "gear-cluster", label: "Gear Cluster", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("FRG", 2), sectionUph: 1600 },
+  { id: "upg", label: "UPG", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("UPG", 10), sectionUph: 16000 },
+  { id: "narita", label: "Narita Left Trans Ass'y", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ["LTA-01"], sectionUph: 400 },
+  { id: "moreto", label: "Moreto Left Trans Ass'y", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ["LTA-02"], sectionUph: 400 },
+  { id: "pick-arm-2", label: "Pick Arm", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("PA2", 2), sectionUph: 800 },
+  { id: "pillar-side-plate", label: "Pillar Side Plate Left", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ["PSP-01"], sectionUph: 800 },
+  { id: "pulley", label: "Pulley Turn Around", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("PTA", 2), sectionUph: 1600 },
+  { id: "pick-arm-1", label: "Pick Arm", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("PA1", 2), sectionUph: 1400 },
+  { id: "pick-drive", label: "Pick Drive", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("PDA", 3), sectionUph: 1200 },
+  { id: "photo-tray", label: "Photo Tray Ass'y", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ["PHT-01"], sectionUph: 400 },
+  { id: "pad", label: "Pad Elastomer", color: GREEN, ink: "oklch(100% 0 0)", machineIds: ids("PAD", 8), sectionUph: 12800 },
 ];
 
 export const MACHINE_IDS = new Set(ROOM_LAYOUT.map((m) => m.id));

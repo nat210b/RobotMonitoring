@@ -2,7 +2,7 @@ import { powerOffStaleRobots } from "@/app/lib/robots.server";
 
 /**
  * POST /api/v1/robots/check-power — switch off (robotPower = false) every robot whose updatedAt is
- * more than one minute old. Meant to be called every ~5 seconds by a scheduler.
+ * more than 15 seconds old. Meant to be called every ~5 seconds by a scheduler.
  */
 export async function POST() {
   try {

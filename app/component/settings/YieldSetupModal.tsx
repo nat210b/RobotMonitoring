@@ -5,6 +5,12 @@ import { Button, Modal, cn } from "../ui";
 import { controlClass } from "../ui/Field";
 import { DEFAULT_YIELD_LIMITS, trimPct } from "@/app/lib/yieldTone";
 import type { Settings } from "./useSettings";
+import { ROOM_SECTIONS } from "../room/floorPlan";
+import { timeToMinutes, UPH_DEFAULT_END, UPH_DEFAULT_START } from "@/app/lib/presentationLogs";
+
+/** Planned output of a section per hour: the saved setting, else floorPlan's default. */
+const uphOf = (settings: Settings, id: string) => settings.sectionUph[id] ?? ROOM_SECTIONS.find((s) => s.id === id)?.sectionUph ?? 0;
+const uphValid = (v: string) => v.trim() !== "" && Number.isInteger(Number(v)) && Number(v) >= 0;
 
 const pct = (v: string) => (v.trim() === "" ? NaN : Number(v));
 const inRange = (n: number) => Number.isFinite(n) && n >= 0 && n <= 100;
@@ -14,12 +20,18 @@ const toYield = (failPct: number) => trimPct(100 - failPct);
 /**
  * "Setup" dialog opened from the settings drawer: where the yield turns red and green, as three columns
  * (Red below X · Amber between · Green from Y). The target line on a section's yield chart sits at the green
- * cut-off. Edits stay in a draft until Save; mount it only while open so the draft starts fresh each time.
+ * cut-off. Below it, the planned output (UPH) of each section that drives the /show mock logs. Edits stay in a draft until Save; mount it only while open so the draft starts fresh each time.
  */
 export function YieldSetupModal({ settings, onChange, onClose }: { settings: Settings; onChange: (patch: Partial<Settings>) => void; onClose: () => void }) {
   const [red, setRed] = useState(toYield(settings.critFailPct));
   const [green, setGreen] = useState(toYield(settings.warnFailPct));
+  const [uph, setUph] = useState<Record<string, string>>(() => Object.fromEntries(ROOM_SECTIONS.map((s) => [s.id, String(uphOf(settings, s.id))])));
+  const [uphStart, setUphStart] = useState(settings.uphStart);
+  const [uphEnd, setUphEnd] = useState(settings.uphEnd);
   const [submitted, setSubmitted] = useState(false);
+  const timeBad = Number.isNaN(timeToMinutes(uphStart)) || Number.isNaN(timeToMinutes(uphEnd));
+  const uphBad = ROOM_SECTIONS.some((s) => !uphValid(uph[s.id] ?? ""));
+  const uphTotal = ROOM_SECTIONS.reduce((sum, s) => sum + (uphValid(uph[s.id] ?? "") ? Number(uph[s.id]) : 0), 0);
 
   const redN = pct(red);
   const greenN = pct(green);
@@ -28,14 +40,19 @@ export function YieldSetupModal({ settings, onChange, onClose }: { settings: Set
   const save = (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    if (error) return;
-    onChange({ critFailPct: 100 - redN, warnFailPct: 100 - greenN });
+    if (error || uphBad || timeBad) return;
+    // Keep only the sections changed from floorPlan's default, so a new default still reaches the rest.
+    const sectionUph = Object.fromEntries(ROOM_SECTIONS.filter((s) => Number(uph[s.id]) !== (s.sectionUph ?? 0)).map((s) => [s.id, Number(uph[s.id])]));
+    onChange({ critFailPct: 100 - redN, warnFailPct: 100 - greenN, sectionUph, uphStart, uphEnd });
     onClose();
   };
 
   const reset = () => {
     setRed(toYield(DEFAULT_YIELD_LIMITS.critFailPct));
     setGreen(toYield(DEFAULT_YIELD_LIMITS.warnFailPct));
+    setUphStart(UPH_DEFAULT_START);
+    setUphEnd(UPH_DEFAULT_END);
+    setUph(Object.fromEntries(ROOM_SECTIONS.map((s) => [s.id, String(s.sectionUph ?? 0)])));
     setSubmitted(false);
   };
 
@@ -51,8 +68,8 @@ export function YieldSetupModal({ settings, onChange, onClose }: { settings: Set
     <Modal
       open
       onClose={onClose}
-      title="Yield setup"
-      width="w-[30rem]"
+      title="Yield & UPH setup"
+      width="w-[36rem]"
       footer={
         <div className="flex items-center justify-between gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={reset}>
@@ -91,6 +108,43 @@ export function YieldSetupModal({ settings, onChange, onClose }: { settings: Set
           </div>
         </div>
         {invalid && <p role="alert" className="text-xs text-danger">{error}</p>}
+
+        <h3 className="hud-title mt-3 text-sm font-semibold">Section UPH (/show)</h3>
+        <p className="text-xs text-muted">Planned output per hour of the whole section, from the start time up to the end time.</p>
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <label className="flex items-center gap-2">
+            <span className="font-medium whitespace-nowrap">Start time</span>
+            <input type="time" step={60} value={uphStart} aria-invalid={(submitted && timeBad) || undefined} onChange={(e) => setUphStart(e.target.value)} className={cn(controlClass, "min-w-0 flex-1 text-left", submitted && timeBad && "border-danger")} />
+          </label>
+          <label className="flex items-center gap-2">
+            <span className="font-medium whitespace-nowrap">End time</span>
+            <input type="time" step={60} value={uphEnd} aria-invalid={(submitted && timeBad) || undefined} onChange={(e) => setUphEnd(e.target.value)} className={cn(controlClass, "min-w-0 flex-1 text-left", submitted && timeBad && "border-danger")} />
+          </label>
+        </div>
+        <ul className="flex flex-col gap-1.5">
+          {ROOM_SECTIONS.map((s, i) => {
+            const bad = submitted && !uphValid(uph[s.id] ?? "");
+            return (
+              <li key={s.id} className="grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-3">
+                <span className="min-w-0 text-sm">
+                  <span className="font-medium">
+                    {i + 1}. {s.label}
+                  </span>{" "}
+                  <span className="text-xs whitespace-nowrap text-muted">
+                    {s.machineIds[0]?.split("-")[0]} × {s.machineIds.length} machine{s.machineIds.length > 1 ? "s" : ""}
+                  </span>
+                </span>
+                <input type="number" inputMode="numeric" min={0} step={1} aria-label={`${s.label} UPH`} aria-invalid={bad || undefined} value={uph[s.id] ?? ""} onChange={(e) => setUph((prev) => ({ ...prev, [s.id]: e.target.value }))} className={cn(controlClass, "text-left", bad && "border-danger")} />
+              </li>
+            );
+          })}
+        </ul>
+        <p className="grid grid-cols-[minmax(0,1fr)_9rem] gap-3 border-t border-line pt-2 text-sm font-semibold">
+          <span>Total / hour</span>
+          <span className="px-3 font-mono tabular-nums">{uphTotal.toLocaleString()}</span>
+        </p>
+        {submitted && timeBad && <p role="alert" className="text-xs text-danger">Enter a start and an end time.</p>}
+        {submitted && uphBad && <p role="alert" className="text-xs text-danger">UPH must be a whole number, 0 or more.</p>}
       </form>
     </Modal>
   );

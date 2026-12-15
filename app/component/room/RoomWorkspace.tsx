@@ -5,7 +5,7 @@ import type { MachineVideo } from "@/app/lib/machineVideos";
 import type { PanoramaLink, SectionPanorama } from "@/app/lib/sectionPanoramas";
 import type { Robot } from "@/app/lib/robots";
 import type { LampColor } from "../machine/parts";
-import { workDay, type RobotStatusLogEntry } from "@/app/lib/robotStatus";
+import { logUnits, workDay, type RobotStatusLogEntry } from "@/app/lib/robotStatus";
 import type { BuildInfo } from "@/app/lib/buildInfo.server";
 import { Badge, Button, Selector, StatusIcon, cn, usePresence } from "../ui";
 import { ROOM_LAYOUT, ROOM_SECTIONS } from "./floorPlan";
@@ -22,7 +22,7 @@ import { RobotSidebar } from "../robot/RobotSidebar";
 import { SectionSidebar } from "../robot/SectionSidebar";
 import { StatusLogForm } from "../robot/StatusLogForm";
 import { orderedMachineIds, type SectionOrder } from "@/app/lib/sectionOrder";
-import { limitFails, PRESENTATION_LOGS_KEY,PRESENTATION_MIX_KEY, PRESENTATION_RUNS_KEY, readPresentationLogs, readPresentationMix, logsStart, randomTimes, readPresentationRuns, writePresentationLogs, writePresentationRuns, type PresentationRun } from "@/app/lib/presentationLogs";
+import { buildUphLogs, limitFails, PRESENTATION_LOGS_KEY,PRESENTATION_MIX_KEY, PRESENTATION_RUNS_KEY, readPresentationLogs, readPresentationMix, readPresentationRuns, writePresentationLogs, type PresentationRun } from "@/app/lib/presentationLogs";
 import Room from "./room";
 import { generateSampleLogs } from "@/app/lib/sampleInspections";
 
@@ -62,8 +62,8 @@ function countPerHour(logs: RobotStatusLogEntry[], { first, hours }: { first: nu
   for (const log of logs) {
     const slot = Math.floor((Date.parse(log.datetime) - first) / HOUR_MS);
     if (slot < 0 || slot >= hours) continue;
-    if (log.status === "PASS") pass[slot]++;
-    else if (log.status === "FAIL") fail[slot]++;
+    if (log.status === "PASS") pass[slot] += logUnits(log);
+    else if (log.status === "FAIL") fail[slot] += logUnits(log);
   }
   return { pass, fail };
 }
@@ -81,8 +81,7 @@ const errorText =(err: unknown) => (err instanceof Error ? err.message : "Could 
 /** /sample: the machines shown as OFF, one in every section that has more than one machine. */
 const SAMPLE_OFF = new Set(ROOM_SECTIONS.filter((s) => s.machineIds.length > 1).map((s) => s.machineIds[1]));
 
-/** How many mock logs /show starts with when none were generated from the main route. */
-const DEFAULT_MOCK_LOGS = 10_000;
+
 
 export default function RoomWorkspace({ presentation = false, sample = false, buildInfo }: { presentation?: boolean; /** /sample: the main screen with a simulated status log (see sampleInspections.ts); display only. */ sample?: boolean; buildInfo?: BuildInfo }) {
   const [liveRobots, setRobots] = useState<Map<string, Robot>>(new Map());
@@ -214,29 +213,10 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
   // would freeze it into the prerendered page.
   const [now, setNow] = useState(0);
   const [presentationRuns, setPresentationRuns] = useState<PresentationRun[]>([]);
-  // Wake up only when something becomes due (a log's time or a run's start), instead of ticking every second,
-  // so the room and the lists are not re-rendered for nothing. The first wake-up (now = 0) sets the clock.
-  useEffect(() => {
-    if (!presentation) return;
-    let delay = 0;
-    if (now > 0) {
-      const upcoming = [...presentationLogs.map((log) => Date.parse(log.datetime)), ...presentationRuns.map((run) => run.start)].filter((t) => t > now);
-      if (!upcoming.length) return;
-      delay = Math.min(Math.max(Math.min(...upcoming) - Date.now(), 0) + 20, 2 ** 31 - 1);
-    }
-    const timer = setTimeout(() => setNow(Date.now()), delay);
-    return () => clearTimeout(timer);
-  }, [presentation, now, presentationLogs, presentationRuns]);
   const [mixReal, setMixReal] = useState(true);
-  // On /show, every robot switched on in a "Generate logs" run turns ON at that run's start time, and a machine
-  // with no robot record gets a stand-in robot (robotID = the machine id, e.g. "PHT-01") so it can be switched
-  // on and appear in the logs too. Display only: nothing is saved to the database.
-  // Robot ids of the runs that have started; a string so the robots below are rebuilt only when it changes,
-  // not on every tick of the clock.
-  const startedKey = useMemo(
-    () => [...new Set(presentationRuns.filter((run) => run.start <= now).flatMap((run) => run.robotIds))].sort().join("|"),
-    [presentationRuns, now],
-  );
+  // On /show the ON / OFF state of every robot is the real one (from the database, refreshed every few seconds); only
+  // the PASS / FAIL status is mock. A machine with no robot record gets a stand-in robot (robotID = the machine id,
+  // e.g. "PHT-01") that is OFF, like on the main route, so it can still appear in the logs once a record exists.
   // The status log, its totals, the hourly charts and the robot statuses cover the current work day only: from
   // DAY_START_HOUR (07:00 local) today, or yesterday's 07:00 before 07:00, for 24 hours. Set after mount (reading
   // the clock while rendering would freeze it into the prerendered page) and moved on at the next 07:00. null until then.
@@ -281,16 +261,15 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
       }));
     }
     if (!presentation) return liveRobots;
-    const started = new Set(startedKey ? startedKey.split("|") : []);
     const mockStatus = new Map(mockStatusKey ? mockStatusKey.split("|").map((pair) => pair.split("=") as [string, Robot["robotStatus"]]) : []);
-    const show = (r: Robot): Robot => ({ ...r, robotPower: started.has(r.robotID) ? true : r.robotPower, robotStatus: mockStatus.get(r.robotID) ?? r.robotStatus });
+    const show = (r: Robot): Robot => ({ ...r, robotStatus: mockStatus.get(r.robotID) ?? r.robotStatus });
     const next = new Map([...liveRobots].map(([id, r]): [string, Robot] => [id, show(r)]));
     for (const m of ROOM_LAYOUT) {
       if (next.has(m.id)) continue;
-      next.set(m.id, { runningNo: 0, robotID: m.id, robotName: "", robotStatus: mockStatus.get(m.id) ?? "PASS", desc: "", viedoURL: "", machineID: m.id, robotPower: started.has(m.id) });
+      next.set(m.id, { runningNo: 0, robotID: m.id, robotName: "", robotStatus: mockStatus.get(m.id) ?? "PASS", desc: "", viedoURL: "", machineID: m.id, robotPower: false });
     }
     return next;
-  }, [sample, presentation, liveRobots, startedKey, mockStatusKey]);
+  }, [sample, presentation, liveRobots, mockStatusKey]);
   // /sample: a simulated log of the current work day so far replaces the live one, for the robots on screen.
   useEffect(() => {
     if (!sample || dayStart === null || loading) return;
@@ -316,7 +295,7 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
         .then((data: { logs?: RobotStatusLogEntry[] } | null) => {
           const incoming = data?.logs;
           if (!active || !incoming) return;
-          newest = Math.max(full ? dayStart : newest, ...incoming.map((log) => Date.parse(log.datetime)).filter((t) => !Number.isNaN(t)));
+          newest = incoming.reduce((m, log) => { const t = Date.parse(log.datetime); return Number.isNaN(t) ? m : Math.max(m, t); }, full ? dayStart : newest);
           setLogs((prev) => {
             const next = full ? incoming : mergeLogs(prev, incoming);
             return next === prev || sameData(prev, next) ? prev : next;
@@ -335,46 +314,40 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
   useEffect(() => {
     if (!presentation || loading || presentationReady) return;
     /* eslint-disable react-hooks/set-state-in-effect -- one-time load of the saved mock log */
-    let runs = readPresentationRuns();
+    const runs = readPresentationRuns();
     setMixReal(readPresentationMix());
-    const savedLogs = readPresentationLogs();
-    // A list saved by an older auto-default (ids "mock-N") is replaced by the new default; logs from
-    // "Generate logs" (uuid ids) and an emptied list are kept.
-    const oldDefault = !!savedLogs?.length && savedLogs.every((log) => log.id.startsWith("mock-"));
-    const saved = oldDefault ? null : savedLogs;
-    if (saved) {
-      setPresentationLogs(saved);
-    } else {
-      // Every machine of the room, with or without a robot record (a machine without one uses its own id, as on the show).
-      const robotIds = ROOM_LAYOUT.map((m) => liveRobots.get(m.id)?.robotID ?? m.id);
-      // Default: DEFAULT_MOCK_LOGS logs at random times from the start of the work day up to now, on random robots,
-      // about 1 % FAIL (limitFails keeps every robot at or above the green yield limit anyway).
-      const from = logsStart();
-      const to = Date.now();
-      // The default logs need their robots ON (a robot that is OFF has no logs): switch them all on from the day start.
-      runs = [{ start: from, robotIds }];
-      writePresentationRuns(runs);
-      const times = randomTimes(from, to, DEFAULT_MOCK_LOGS);
-      setPresentationLogs(Array.from({ length: DEFAULT_MOCK_LOGS }, (_, i) => {
-        const fail = Math.random() < 0.01;
-        return {
-          id: `auto-${i}`, // not "mock-": that prefix marks the older defaults, which are replaced on load
-          robot_id: robotIds[Math.floor(Math.random() * robotIds.length)],
-          status: fail ? "FAIL" as const : "PASS" as const,
-          failDetail: fail ? "Mock sensor alignment warning" : "",
-          datetime: new Date(times[i]).toISOString(),
-        };
-      }));
-    }
+    // The saved list holds only "Generate logs" results: the UPH logs are built in memory (uphLogs below), so nothing
+    // left in this browser can hide them. Defaults saved by older versions (ids "mock-", "auto-", "uph…-") are dropped.
+    const saved = (readPresentationLogs() ?? []).filter((log) => !/^(mock-|auto-|uph\d*-)/.test(log.id));
+    setPresentationLogs(saved);
     setPresentationRuns(runs);
     setPresentationReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [presentation, loading, liveRobots, presentationReady]);
+  }, [presentation, loading, presentationReady]);
   useEffect(() => {
     if (presentation && presentationReady) writePresentationLogs(presentationLogs);
   }, [presentation, presentationReady, presentationLogs]);
+  // /show's planned output (sectionUph of every section, 07:00–17:00 of the current work day), built in memory, never saved.
+  // The Setup dialog's per-section UPH (settings.sectionUph) overrides floorPlan's default.
+  const uphLogs = useMemo(
+    () => (presentation && dayStart !== null ? buildUphLogs(ROOM_SECTIONS.map((s) => ({ ...s, sectionUph: settings.sectionUph[s.id] ?? s.sectionUph })), dayStart, settings.uphStart, settings.uphEnd) : []),
+    [presentation, dayStart, settings.sectionUph, settings.uphStart, settings.uphEnd],
+  );
   // Newest first, so the logs already due are always the tail of the list.
-  const sortedPresentationLogs = useMemo(() => [...presentationLogs].sort((a, b) => b.datetime.localeCompare(a.datetime)), [presentationLogs]);
+  const sortedPresentationLogs = useMemo(() => [...presentationLogs, ...uphLogs].sort((a, b) => b.datetime.localeCompare(a.datetime)), [presentationLogs, uphLogs]);
+  // Wake up only when something becomes due (a log's time or a run's start), instead of ticking every second,
+  // so the room and the lists are not re-rendered for nothing. The first wake-up (now = 0) sets the clock.
+  useEffect(() => {
+    if (!presentation) return;
+    let delay = 0;
+    if (now > 0) {
+      const upcoming = [...sortedPresentationLogs.map((log) => Date.parse(log.datetime)), ...presentationRuns.map((run) => run.start)].filter((t) => t > now);
+      if (!upcoming.length) return;
+      delay = Math.min(Math.max(upcoming.reduce((m, t) => Math.min(m, t), Infinity) - Date.now(), 0) + 20, 2 ** 31 - 1);
+    }
+    const timer = setTimeout(() => setNow(Date.now()), delay);
+    return () => clearTimeout(timer);
+  }, [presentation, now, sortedPresentationLogs, presentationRuns]);
   const dueCount = useMemo(() => sortedPresentationLogs.filter((log) => Date.parse(log.datetime) <= now).length, [sortedPresentationLogs, now]);
   // Rebuilt only when another log falls due, not on every tick, so the status log doesn't re-render each second.
   const visiblePresentationLogs = useMemo(
@@ -382,13 +355,16 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
     [sortedPresentationLogs, dueCount],
   );
   // The mock logs that are due, mixed with the real ones (newest first) unless the modal switched mixing off.
-  // Only a robot that is ON has logs: the mock logs of a robot that is OFF are left out (its lamp is red).
-  const onRobotIds = useMemo(() => new Set([...robots.values()].filter((r) => r.robotPower === true).map((r) => r.robotID)), [robots]);
+  // The mock output follows the planned UPH of every section whether the machine is ON or OFF (the lamps and the ON / OFF
+  // counts stay the real ones): it is a presentation, so its totals must not depend on which robots happen to be reporting.
   const shownLogs = useMemo(() => {
     // FAILs (mock or real) that would pull a robot's yield under the green limit are hidden on the show.
-    const all = [...visiblePresentationLogs.filter((log) => onRobotIds.has(log.robot_id)), ...(mixReal ? logs : [])];
+    // The default logs carry the machine id; show them under the machine's real robotID (when it has a record), so they count for its section.
+    const robotOfMachine = new Map([...liveRobots].filter(([id, r]) => r.robotID && r.robotID !== id).map(([id, r]) => [id, r.robotID]));
+    const mock = robotOfMachine.size ? visiblePresentationLogs.map((log) => (robotOfMachine.has(log.robot_id) ? { ...log, robot_id: robotOfMachine.get(log.robot_id)! } : log)) : visiblePresentationLogs;
+    const all = [...mock, ...(mixReal ? logs : [])];
     return limitFails(all, 100 - settings.warnFailPct).sort((a, b) => b.datetime.localeCompare(a.datetime));
-  }, [mixReal, visiblePresentationLogs, logs, onRobotIds, settings.warnFailPct]);
+  }, [mixReal, visiblePresentationLogs, logs, liveRobots, settings.warnFailPct]);
   // Logs generated on the main route in another tab show up here straight away.
   useEffect(() => {
     if (!presentation) return;
@@ -487,8 +463,8 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
       return t >= dayStart && t < dayEnd;
     });
   }, [presentation, shownLogs, logs, dayStart]);
-  const passCount = useMemo(() => listedLogs.filter((log) => log.status === "PASS").length, [listedLogs]);
-  const failCount = useMemo(() => listedLogs.filter((log) => log.status === "FAIL").length, [listedLogs]);
+  const passCount = useMemo(() => listedLogs.reduce((n, log) => n + (log.status === "PASS" ? logUnits(log) : 0), 0), [listedLogs]);
+  const failCount = useMemo(() => listedLogs.reduce((n, log) => n + (log.status === "FAIL" ? logUnits(log) : 0), 0), [listedLogs]);
   // The same PASS / FAIL counts per section: each log is counted for the section of the machine its robot is on.
   const sectionCounts = useMemo(() => {
     const sectionOfRobot = new Map<string, string>();
@@ -500,8 +476,8 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
     for (const log of listedLogs) {
       const sectionId = sectionOfRobot.get(log.robot_id);
       if (!sectionId) continue;
-      if (log.status === "PASS") out[sectionId].pass++;
-      else if (log.status === "FAIL") out[sectionId].fail++;
+      if (log.status === "PASS") out[sectionId].pass += logUnits(log);
+      else if (log.status === "FAIL") out[sectionId].fail += logUnits(log);
     }
     return out;
   }, [listedLogs, robots]);
@@ -514,7 +490,7 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
     const MIN_HOURS = 12;
     const times = listedLogs.map((log) => Date.parse(log.datetime)).filter((t) => !Number.isNaN(t));
     if (!times.length) return undefined;
-    const newest = Math.max(...times);
+    const newest = times.reduce((m, t) => Math.max(m, t), -Infinity);
     const first = workDay(newest).start.getTime();
     const hours = Math.min(24, Math.max(MIN_HOURS, Math.floor((newest - first) / HOUR_MS) + 1));
     const labels = Array.from({ length: hours }, (_, i) => `${String(new Date(first + i * HOUR_MS).getHours()).padStart(2, "0")}:00`);
@@ -541,8 +517,8 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
       const machineId = machineOfRobot.get(log.robot_id);
       if (!machineId) continue;
       const counts = (out[machineId] ??= { pass: 0, fail: 0 });
-      if (log.status === "PASS") counts.pass++;
-      else if (log.status === "FAIL") counts.fail++;
+      if (log.status === "PASS") counts.pass += logUnits(log);
+      else if (log.status === "FAIL") counts.fail += logUnits(log);
     }
     return out;
   }, [robots, listedLogs]);

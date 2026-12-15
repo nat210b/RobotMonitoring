@@ -36,7 +36,12 @@ export type RobotStatusLogEntry = {
   failDetail: string;
   /** ISO timestamp the result was logged. */
   datetime: string;
+  /** Presentation (mock) logs only: how many units this one entry stands for. Absent = 1. */
+  qty?: number;
 };
+
+/** Units a log entry counts for in the PASS / FAIL totals. */
+export const logUnits = (log: RobotStatusLogEntry): number => log.qty ?? 1;
 
 export const ROBOT_STATUS_LIMITS = { robot_id: 64, failDetail: 1000 } as const;
 

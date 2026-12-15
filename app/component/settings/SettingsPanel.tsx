@@ -61,7 +61,7 @@ export function SettingsPanel({ settings, onChange, onClose, onSetup, buildInfo,
       <div className="flex min-h-full flex-col">
         {onSetup && (
           <section className="mt-auto mb-6">
-            <Heading title="Yield" />
+            <Heading title="Yield & UPH" />
             <Button variant="secondary" fullWidth onClick={onSetup}>
               <SlidersHorizontal size={16} aria-hidden /> Setup
             </Button>
