@@ -553,14 +553,15 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
       const off = offIds.includes(m.id);
       const remark = off ? robot?.remark : undefined;
       if (off && !focusZoneId && !activeMachineId) items.unshift(<StatusIcon key="warn" kind="warning" className="!size-4" title={`${m.id}: ${remark || "offline"}`} />); // all three pages; hidden once zoomed in
-      // The picked machine, when off, says why in a box up and to the right of it.
-      if (off && m.id === activeMachineId) {
+      // The picked machine, off or on, shows its remark in a box up and to the right of it.
+      const on = loaded && robot?.robotPower === true;
+      if ((off || on) && m.id === activeMachineId) {
         items.push(
           <div key="why" role="status" className="hud-glass absolute bottom-0 left-full ml-6 w-max max-w-64 p-3 text-left">
-            <p className="hud-title text-danger">
-              {machineNumbers.has(m.id) ? `No. ${machineNumbers.get(m.id)}` : m.id} · OFF
+            <p className={`hud-title ${off ? "text-danger" : "text-success"}`}>
+              {machineNumbers.has(m.id) ? `No. ${machineNumbers.get(m.id)}` : m.id} · {off ? "OFF" : "ON"}
             </p>
-            <p className="mt-1 text-sm break-words">{remark || "No remark yet."}</p>
+            {off && <p className="mt-1 text-sm break-words">{remark || "No remark yet."}</p>}
           </div>,
         );
       }
