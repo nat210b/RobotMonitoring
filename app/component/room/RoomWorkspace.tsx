@@ -329,10 +329,24 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
   }, [presentation, presentationReady, presentationLogs]);
   // /show's planned output (sectionUph of every section, 07:00–17:00 of the current work day), built in memory, never saved.
   // The Setup dialog's per-section UPH (settings.sectionUph) overrides floorPlan's default.
-  const uphLogs = useMemo(
-    () => (presentation && dayStart !== null ? buildUphLogs(ROOM_SECTIONS.map((s) => ({ ...s, sectionUph: settings.sectionUph[s.id] ?? s.sectionUph })), dayStart, settings.uphStart, settings.uphEnd) : []),
-    [presentation, dayStart, settings.sectionUph, settings.uphStart, settings.uphEnd],
+  // A machine that is OFF makes nothing from the time it went off: its last report (updatedAt; the server switches
+  // power off once that is 15 s old). Its logs before then stay. Without a record or updatedAt it is off all day.
+  // Built once the robots have loaded (so OFF machines don't flash their output first); a failed load counts none as off.
+  // A string ("PAD-01@1765861200000|PHT-03@") so the logs are rebuilt only when a machine actually turns ON or OFF.
+  const offKey = useMemo(
+    () =>
+      loading || error
+        ? ""
+        : ROOM_LAYOUT.filter((m) => robots.get(m.id)?.robotPower !== true)
+            .map((m) => `${m.id}@${Date.parse(robots.get(m.id)?.updatedAt ?? "") || ""}`)
+            .join("|"),
+    [robots, loading, error],
   );
+  const uphLogs = useMemo(() => {
+    if (!presentation || dayStart === null || loading) return [];
+    const offSince = new Map(offKey ? offKey.split("|").map((pair) => { const [id, at] = pair.split("@"); return [id, at ? Number(at) : -Infinity] as const; }) : []);
+    return buildUphLogs(ROOM_SECTIONS.map((s) => ({ ...s, sectionUph: settings.sectionUph[s.id] ?? s.sectionUph })), dayStart, settings.uphStart, settings.uphEnd, offSince);
+  }, [presentation, dayStart, loading, offKey, settings.sectionUph, settings.uphStart, settings.uphEnd]);
   // Newest first, so the logs already due are always the tail of the list.
   const sortedPresentationLogs = useMemo(() => [...presentationLogs, ...uphLogs].sort((a, b) => b.datetime.localeCompare(a.datetime)), [presentationLogs, uphLogs]);
   // Wake up only when something becomes due (a log's time or a run's start), instead of ticking every second,
@@ -355,8 +369,7 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
     [sortedPresentationLogs, dueCount],
   );
   // The mock logs that are due, mixed with the real ones (newest first) unless the modal switched mixing off.
-  // The mock output follows the planned UPH of every section whether the machine is ON or OFF (the lamps and the ON / OFF
-  // counts stay the real ones): it is a presentation, so its totals must not depend on which robots happen to be reporting.
+  // The mock output follows the planned UPH of every section, less the share of each machine that is OFF from the time it went off (uphLogs above).
   const shownLogs = useMemo(() => {
     // FAILs (mock or real) that would pull a robot's yield under the green limit are hidden on the show.
     // The default logs carry the machine id; show them under the machine's real robotID (when it has a record), so they count for its section.
@@ -445,7 +458,7 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
     [robots, presentation],
   );
   // Machines that are off (no robot record counts as off); none until the robots have loaded.
-  const offIds = useMemo(() => (loading || error ? [] : ROOM_LAYOUT.filter((m) => robots.get(m.id)?.robotPower !== true).map((m) => m.id)), [robots, loading, error]);
+  const offIds = useMemo(() => (offKey ? offKey.split("|").map((pair) => pair.split("@")[0]) : []), [offKey]);
   // Sections with a machine in MAINTAIN (none until the robots have loaded). A single FAIL or a machine that
   // is off no longer turns the section yellow; its own lamp and badges still show that.
   const problemSections = useMemo(() => {
@@ -545,7 +558,7 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
         items.push(
           <div key="why" role="status" className="hud-glass absolute bottom-0 left-full ml-6 w-max max-w-64 p-3 text-left">
             <p className="hud-title text-danger">
-              {m.id} · OFF
+              {machineNumbers.has(m.id) ? `No. ${machineNumbers.get(m.id)}` : m.id} · OFF
             </p>
             <p className="mt-1 text-sm break-words">{remark || "No remark yet."}</p>
           </div>,
@@ -568,7 +581,7 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
       stack(s.id, items, true); // the warning sits before the section name and follows its toggle
     }
     return out;
-  }, [robots, loading, error, offIds, activeMachineId, focusZoneId, presentation, problemSections, settings.showPowerIcons, settings.showMachineStatus, settings.showSectionNames]);
+  }, [robots, loading, error, offIds, activeMachineId, focusZoneId, presentation, machineNumbers, problemSections, settings.showPowerIcons, settings.showMachineStatus, settings.showSectionNames]);
 
   // The zoomed section's video is that of its machine type (one type per section; videos are stored per type).
   const focusType = focusZone ? ROOM_LAYOUT.find((m) => m.id === focusZone.machineIds[0])?.type : undefined;

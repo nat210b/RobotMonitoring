@@ -171,6 +171,11 @@ export function buildUphLogs(
   dayStart: number,
   start = UPH_DEFAULT_START,
   end = UPH_DEFAULT_END,
+  /**
+   * Machines that are off, with the time (ms) they went off: nothing after it, so their section loses their share
+   * (UPH / machines) of its output from then on; the logs before it stay. -Infinity: off all day (time unknown).
+   */
+  offSince: ReadonlyMap<string, number> = new Map(),
 ): RobotStatusLogEntry[] {
   const HOUR = 3_600_000;
   const MIN = 60_000;
@@ -197,6 +202,8 @@ export function buildUphLogs(
         // Never under the planned output (rounded up per machine), random up to UPH_EXTRA above it, so totals aren't round.
         const units = Math.ceil((perHour / n) * (len / HOUR) * (1 + random() * UPH_EXTRA));
         const fails = Math.round(units * (UPH_FAIL_SHARE.min + random() * (UPH_FAIL_SHARE.max - UPH_FAIL_SHARE.min))); // random per machine and hour
+        // Cut only after drawing its random numbers, so switching one machine off doesn't change the others' output.
+        const offAt = offSince.get(machineId) ?? Infinity;
         // Every FAIL of the hour is logged at its end, just before the last PASS unit: the running yield is then
         // never under the hour's own yield, so limitFails keeps it and the hour adds up to the planned output.
         for (let b = 0; b < BATCHES_PER_HOUR; b++) {
@@ -206,7 +213,7 @@ export function buildUphLogs(
           const at = slotStart + ((b + 1) * len) / BATCHES_PER_HOUR - 1000; // end of the batch
           const id = `uph3-${machineId}-${h}-${b}`;
           const log = (suffix: string, status: "PASS" | "FAIL", t: number, qty: number) => {
-            if (qty > 0) out.push({ id: id + suffix, robot_id, status, failDetail: status === "FAIL" ? "Mock sensor alignment warning" : "", datetime: new Date(t).toISOString(), qty });
+            if (qty > 0 && t <= offAt) out.push({ id: id + suffix, robot_id, status, failDetail: status === "FAIL" ? "Mock sensor alignment warning" : "", datetime: new Date(t).toISOString(), qty });
           };
           const passUnits = batchUnits - failUnits;
           if (last) {
