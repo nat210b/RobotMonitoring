@@ -10,6 +10,7 @@ import { timeToMinutes, UPH_DEFAULT_END, UPH_DEFAULT_START } from "@/app/lib/pre
 
 /** Planned output of a section per hour: the saved setting, else floorPlan's default. */
 const uphOf = (settings: Settings, id: string) => settings.sectionUph[id] ?? ROOM_SECTIONS.find((s) => s.id === id)?.sectionUph ?? 0;
+const countOf = (settings: Settings, id: string, key: "machines" | "robots") => settings.sectionCounts[id]?.[key] ?? ROOM_SECTIONS.find((s) => s.id === id)?.machineIds.length ?? 0;
 const uphValid = (v: string) => v.trim() !== "" && Number.isInteger(Number(v)) && Number(v) >= 0;
 
 const pct = (v: string) => (v.trim() === "" ? NaN : Number(v));
@@ -26,11 +27,13 @@ export function YieldSetupModal({ settings, onChange, onClose }: { settings: Set
   const [red, setRed] = useState(toYield(settings.critFailPct));
   const [green, setGreen] = useState(toYield(settings.warnFailPct));
   const [uph, setUph] = useState<Record<string, string>>(() => Object.fromEntries(ROOM_SECTIONS.map((s) => [s.id, String(uphOf(settings, s.id))])));
+  const [machines, setMachines] = useState<Record<string, string>>(() => Object.fromEntries(ROOM_SECTIONS.map((s) => [s.id, String(countOf(settings, s.id, "machines"))])));
+  const [robotsN, setRobotsN] = useState<Record<string, string>>(() => Object.fromEntries(ROOM_SECTIONS.map((s) => [s.id, String(countOf(settings, s.id, "robots"))])));
   const [uphStart, setUphStart] = useState(settings.uphStart);
   const [uphEnd, setUphEnd] = useState(settings.uphEnd);
   const [submitted, setSubmitted] = useState(false);
   const timeBad = Number.isNaN(timeToMinutes(uphStart)) || Number.isNaN(timeToMinutes(uphEnd));
-  const uphBad = ROOM_SECTIONS.some((s) => !uphValid(uph[s.id] ?? ""));
+  const uphBad = ROOM_SECTIONS.some((s) => !uphValid(uph[s.id] ?? "") || !uphValid(machines[s.id] ?? "") || !uphValid(robotsN[s.id] ?? ""));
   const uphTotal = ROOM_SECTIONS.reduce((sum, s) => sum + (uphValid(uph[s.id] ?? "") ? Number(uph[s.id]) : 0), 0);
 
   const redN = pct(red);
@@ -43,7 +46,11 @@ export function YieldSetupModal({ settings, onChange, onClose }: { settings: Set
     if (error || uphBad || timeBad) return;
     // Keep only the sections changed from floorPlan's default, so a new default still reaches the rest.
     const sectionUph = Object.fromEntries(ROOM_SECTIONS.filter((s) => Number(uph[s.id]) !== (s.sectionUph ?? 0)).map((s) => [s.id, Number(uph[s.id])]));
-    onChange({ critFailPct: 100 - redN, warnFailPct: 100 - greenN, sectionUph, uphStart, uphEnd });
+    // Likewise keep only the machine / robot counts that differ from the section's own machine count.
+    const sectionCounts = Object.fromEntries(
+      ROOM_SECTIONS.filter((s) => Number(machines[s.id]) !== s.machineIds.length || Number(robotsN[s.id]) !== s.machineIds.length).map((s) => [s.id, { machines: Number(machines[s.id]), robots: Number(robotsN[s.id]) }]),
+    );
+    onChange({ critFailPct: 100 - redN, warnFailPct: 100 - greenN, sectionUph, sectionCounts, uphStart, uphEnd });
     onClose();
   };
 
@@ -53,6 +60,8 @@ export function YieldSetupModal({ settings, onChange, onClose }: { settings: Set
     setUphStart(UPH_DEFAULT_START);
     setUphEnd(UPH_DEFAULT_END);
     setUph(Object.fromEntries(ROOM_SECTIONS.map((s) => [s.id, String(s.sectionUph ?? 0)])));
+    setMachines(Object.fromEntries(ROOM_SECTIONS.map((s) => [s.id, String(s.machineIds.length)])));
+    setRobotsN(Object.fromEntries(ROOM_SECTIONS.map((s) => [s.id, String(s.machineIds.length)])));
     setSubmitted(false);
   };
 
@@ -69,7 +78,7 @@ export function YieldSetupModal({ settings, onChange, onClose }: { settings: Set
       open
       onClose={onClose}
       title="Yield & UPH setup"
-      width="w-[36rem]"
+      width="w-[42rem]"
       footer={
         <div className="flex items-center justify-between gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={reset}>
@@ -110,7 +119,7 @@ export function YieldSetupModal({ settings, onChange, onClose }: { settings: Set
         {invalid && <p role="alert" className="text-xs text-danger">{error}</p>}
 
         <h3 className="hud-title mt-3 text-sm font-semibold">Section UPH (/show)</h3>
-        <p className="text-xs text-muted">Planned output per hour of the whole section, from the start time up to the end time.</p>
+        <p className="text-xs text-muted">Planned output per hour of the whole section, from the start time up to the end time. Machines and Robots are the counts shown on the list of each section.</p>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <label className="flex items-center gap-2">
             <span className="font-medium whitespace-nowrap">Start time</span>
@@ -122,29 +131,34 @@ export function YieldSetupModal({ settings, onChange, onClose }: { settings: Set
           </label>
         </div>
         <ul className="flex flex-col gap-1.5">
+          <li className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_7rem] gap-2 text-[10px] tracking-wider text-muted" aria-hidden>
+            <span>SECTION</span>
+            <span>MACHINES</span>
+            <span>ROBOTS</span>
+            <span>UPH</span>
+          </li>
           {ROOM_SECTIONS.map((s, i) => {
-            const bad = submitted && !uphValid(uph[s.id] ?? "");
+            const field = (values: Record<string, string>, set: (fn: (prev: Record<string, string>) => Record<string, string>) => void, label: string, placeholder: string) => (
+              <input type="number" inputMode="numeric" min={0} step={1} placeholder={placeholder} aria-label={`${s.label} ${label}`} aria-invalid={(submitted && !uphValid(values[s.id] ?? "")) || undefined} value={values[s.id] ?? ""} onChange={(e) => set((prev) => ({ ...prev, [s.id]: e.target.value }))} className={cn(controlClass, "min-w-0 text-left", submitted && !uphValid(values[s.id] ?? "") && "border-danger")} />
+            );
             return (
-              <li key={s.id} className="grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-3">
-                <span className="min-w-0 text-sm">
-                  <span className="font-medium">
-                    {i + 1}. {s.label}
-                  </span>{" "}
-                  <span className="text-xs whitespace-nowrap text-muted">
-                    {s.machineIds[0]?.split("-")[0]} × {s.machineIds.length} machine{s.machineIds.length > 1 ? "s" : ""}
-                  </span>
+              <li key={s.id} className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_7rem] items-center gap-2">
+                <span className="min-w-0 truncate text-sm font-medium" title={s.label}>
+                  {i + 1}. {s.label}
                 </span>
-                <input type="number" inputMode="numeric" min={0} step={1} placeholder="UPH" aria-label={`${s.label} UPH`} aria-invalid={bad || undefined} value={uph[s.id] ?? ""} onChange={(e) => setUph((prev) => ({ ...prev, [s.id]: e.target.value }))} className={cn(controlClass, "text-left", bad && "border-danger")} />
+                {field(machines, setMachines, "machines", "Mach.")}
+                {field(robotsN, setRobotsN, "robots", "Robots")}
+                {field(uph, setUph, "UPH", "UPH")}
               </li>
             );
           })}
         </ul>
-        <p className="grid grid-cols-[minmax(0,1fr)_9rem] gap-3 border-t border-line pt-2 text-sm font-semibold">
+        <p className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2 border-t border-line pt-2 text-sm font-semibold">
           <span>Total UPH</span>
           <span className="px-3 font-mono tabular-nums">{uphTotal.toLocaleString()}</span>
         </p>
         {submitted && timeBad && <p role="alert" className="text-xs text-danger">Enter a start and an end time.</p>}
-        {submitted && uphBad && <p role="alert" className="text-xs text-danger">UPH must be a whole number, 0 or more.</p>}
+        {submitted && uphBad && <p role="alert" className="text-xs text-danger">UPH, machines and robots must be whole numbers, 0 or more.</p>}
       </form>
     </Modal>
   );

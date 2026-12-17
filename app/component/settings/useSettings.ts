@@ -20,6 +20,8 @@ export type Settings = {
   critFailPct: number;
   /** /show planned output per section per hour, by section id; overrides floorPlan's sectionUph. */
   sectionUph: Record<string, number>;
+  /** Machines / robots shown for a section (by section id); a missing value falls back to the section's machine count. */
+  sectionCounts: Record<string, { machines?: number; robots?: number }>;
   /** Time ("HH:MM") the /show planned output starts and ends. */
   uphStart: string;
   uphEnd: string;
@@ -30,7 +32,7 @@ const KEY = "robot-monitoring-settings";
 
 const systemTheme = (): Theme => (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 
-const DEFAULTS: Omit<Settings, "theme"> = { showHighlight: true, showSectionNames: true, showPowerIcons: false, showMachineStatus: false, ...DEFAULT_YIELD_LIMITS, sectionUph: {}, uphStart: UPH_DEFAULT_START, uphEnd: UPH_DEFAULT_END };
+const DEFAULTS: Omit<Settings, "theme"> = { showHighlight: true, showSectionNames: true, showPowerIcons: false, showMachineStatus: false, ...DEFAULT_YIELD_LIMITS, sectionUph: {}, sectionCounts: {}, uphStart: UPH_DEFAULT_START, uphEnd: UPH_DEFAULT_END };
 
 /** Room view + theme settings, remembered in localStorage and applied to <html data-theme>. */
 export function useSettings() {

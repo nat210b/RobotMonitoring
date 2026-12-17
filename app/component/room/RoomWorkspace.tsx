@@ -559,7 +559,7 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
         items.push(
           <div key="why" role="status" className="hud-glass absolute bottom-0 left-full ml-6 w-max max-w-64 p-3 text-left">
             <p className={`hud-title ${off ? "text-danger" : "text-success"}`}>
-              {machineNumbers.has(m.id) ? `No. ${machineNumbers.get(m.id)}` : m.id} · {off ? "OFF" : "ON"}
+              {robot?.robotName?.trim() || (machineNumbers.has(m.id) ? `No. ${machineNumbers.get(m.id)}` : m.id)} · {off ? "OFF" : "ON"}
             </p>
             {off && <p className="mt-1 text-sm break-words">{remark || "No remark yet."}</p>}
           </div>,
@@ -742,6 +742,7 @@ export default function RoomWorkspace({ presentation = false, sample = false, bu
           yieldTarget={100 - settings.warnFailPct}
           yieldLimits={yieldLimits}
           machineCounts={machineCounts}
+          counts={{ machines: settings.sectionCounts[focusZone.id]?.machines ?? focusZone.machineIds.length, robots: settings.sectionCounts[focusZone.id]?.robots ?? focusZone.machineIds.length }}
           onOrderSaved={(machineIds) => onSectionOrderSaved(focusZone.id, machineIds)}
           className={cn(
             "absolute inset-x-0 top-0 z-10 max-h-[60%] shadow-lg transition-[translate,opacity] duration-(--duration-slow) ease-ui motion-reduce:transition-none md:inset-x-auto md:bottom-0 md:left-0 md:max-h-none md:w-[27rem]", // as wide as the room overview it replaces

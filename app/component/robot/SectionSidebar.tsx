@@ -35,6 +35,8 @@ export interface SectionSidebarProps {
   yieldLimits?: YieldLimits;
   /** Today's PASS / FAIL per machine id, shown as each row's yield %. */
   machineCounts?: Record<string, { pass: number; fail: number }>;
+  /** Machine / robot counts shown beside the "Machines" heading (set in Settings → Setup). */
+  counts?: { machines: number; robots: number };
   /** The section's machine ids in their saved order (#1 first). */
   order: string[];
   /** Called with the new order once it is saved. */
@@ -82,7 +84,7 @@ function YieldPercent({ counts, limits }: { counts?: { pass: number; fail: numbe
   const tone = total ? yieldTone((counts!.pass / total) * 100, limits) : null;
   return (
     <span
-      className={cn("w-12 text-right text-xs font-semibold tabular-nums", tone === "success" ? "text-success-light" : tone === "warning" ? "text-warning" : tone === "danger" ? "text-danger" : "text-muted")}
+      className={cn("w-11 text-right text-xs font-semibold tabular-nums", tone === "success" ? "text-success-light" : tone === "warning" ? "text-warning" : tone === "danger" ? "text-danger" : "text-muted")}
       title={total ? `Yield today: ${counts!.pass}/${total} pass` : "No inspections today"}
     >
       {total ? `${formatYield((counts!.pass / total) * 100, 1)}%` : "—"}
@@ -147,7 +149,7 @@ function YieldChart({ data, target, limits }: { data: YieldChartData; target: nu
  * order (#1, #2, ...). Each section holds one machine type, and a video is stored per machine type, so the
  * section's video is its type's. "Edit order" moves machines by dragging and saves the order to the database.
  */
-export function SectionSidebar({ section, yieldChart, yieldTarget = 100 - DEFAULT_YIELD_LIMITS.warnFailPct, yieldLimits = DEFAULT_YIELD_LIMITS, machineCounts, order, onOrderSaved, video, onVideoChange, sectionVideo, onSectionVideoChange, panoramaPoints, onPanoramaPointsChange, onViewPanorama, onClose, robots, onSelect, activeId, className, readOnly }: SectionSidebarProps) {
+export function SectionSidebar({ section, yieldChart, yieldTarget = 100 - DEFAULT_YIELD_LIMITS.warnFailPct, yieldLimits = DEFAULT_YIELD_LIMITS, machineCounts, counts, order, onOrderSaved, video, onVideoChange, sectionVideo, onSectionVideoChange, panoramaPoints, onPanoramaPointsChange, onViewPanorama, onClose, robots, onSelect, activeId, className, readOnly }: SectionSidebarProps) {
   const type = ROOM_LAYOUT.find((m) => m.id === section.machineIds[0])?.type;
   // Order being edited; null when not editing.
   const [draft, setDraft] = useState<string[] | null>(null);
@@ -201,7 +203,14 @@ export function SectionSidebar({ section, yieldChart, yieldTarget = 100 - DEFAUL
       {yieldChart && <YieldChart data={yieldChart} target={yieldTarget} limits={yieldLimits} />}
       <section className="mt-5 flex flex-col gap-1">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-medium">Machines</h3>
+          <h3 className="flex items-baseline gap-2 text-sm font-medium">
+            Machines
+            {counts && (
+              <span className="text-sm font-bold text-foreground tabular-nums">
+                {counts.machines} Machine{counts.machines === 1 ? "" : "s"} · {counts.robots} Robot{counts.robots === 1 ? "" : "s"}
+              </span>
+            )}
+          </h3>
           {!readOnly && !draft && order.length > 1 && (
             <Button variant="ghost" size="sm" onClick={() => setDraft(order)}>
               Edit order
@@ -244,13 +253,13 @@ export function SectionSidebar({ section, yieldChart, yieldTarget = 100 - DEFAUL
             {/* Column headings, padded like SidebarItem (px-3) and sized like its trailing slots so they line up. */}
             <div className="flex items-center justify-between gap-3 px-3 text-[10px] tracking-wider text-muted" aria-hidden>
               <span>MACHINE</span>
-              <span className="flex items-center gap-2">
-                <span className="w-10 text-center">STATUS</span>
-                <span className="w-14 text-right">TOTAL</span>
-                <span className="w-28 text-right">
+              <span className="flex items-center gap-1">
+                <span className="w-9 text-center">STATUS</span>
+                <span className="w-11 text-right">TOTAL</span>
+                <span className="w-24 text-right">
                   <span className="text-success-light">PASS</span> / <span className="text-danger">FAIL</span>
                 </span>
-                <span className="w-12 text-right">YIELD</span>
+                <span className="w-11 text-right">YIELD</span>
               </span>
             </div>
             {order.map((id, index) => {
@@ -264,13 +273,13 @@ export function SectionSidebar({ section, yieldChart, yieldTarget = 100 - DEFAUL
                   active={activeId === id}
                   onClick={() => onSelect(id)}
                   trailing={
-                    <span className="flex items-center gap-2">
-                      <span className="flex w-10 justify-center">
+                    <span className="flex items-center gap-1">
+                      <span className="flex w-9 justify-center">
                         <Badge tone={on ? "brand" : "danger"}>{on ? "ON" : "OFF"}</Badge>
                       </span>
-                      <span className="w-14 text-right text-xs font-semibold tabular-nums">{formatCount((counts?.pass ?? 0) + (counts?.fail ?? 0))}</span>
-                      {/* PASS / FAIL in one column; w-28 fits a busy day's full pair ("123,456 / 12,345"). */}
-                      <span className="w-28 text-right text-xs font-semibold whitespace-nowrap tabular-nums">
+                      <span className="w-11 text-right text-xs font-semibold tabular-nums">{formatCount((counts?.pass ?? 0) + (counts?.fail ?? 0))}</span>
+                      {/* PASS / FAIL in one column; w-24 fits "12,345 / 1,234". */}
+                      <span className="w-24 text-right text-xs font-semibold whitespace-nowrap tabular-nums">
                         <span className="text-success-light">{formatCount(counts?.pass ?? 0)}</span>
                         <span className="text-muted"> / </span>
                         <span className="text-danger">{formatCount(counts?.fail ?? 0)}</span>
